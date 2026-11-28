@@ -112,7 +112,7 @@ class BrainQueue
             CompetitorBrainLog::write('failed', 'Could not take the script of @'.$reel->account?->username.'\'s reel: '.$e->getMessage(),
                 ['competitor_account_id' => $reel->competitor_account_id, 'competitor_reel_id' => $reel->id]);
             // Out of the queue until the next scrape gives it a fresh link.
-            $reel->forceFill(['scraped_at' => now()->subDays(CompetitorReel::FRESH_DAYS + 1)])->save();
+            $reel->forceFill(['scraped_at' => now()->subDays(max(CompetitorReel::FRESH_DAYS, CompetitorReel::REFETCH_DAYS) + 1)])->save();
             if (! $e instanceof CompetitorAnalysisException) {
                 report($e);
             }

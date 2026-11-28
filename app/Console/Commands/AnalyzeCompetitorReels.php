@@ -66,8 +66,8 @@ class AnalyzeCompetitorReels extends Command
             $label = ($reel->account?->handle() ?? 'unknown account').' — '.number_format((int) $reel->play_count).' views';
             $this->line("→ {$label}");
 
-            if (! $reel->video_url) {
-                $this->comment('  Skipped — no video URL was scraped for this reel.');
+            if (! $reel->hasFreshVideo()) {
+                $this->comment('  Skipped — no video can be fetched for this reel.');
 
                 continue;
             }

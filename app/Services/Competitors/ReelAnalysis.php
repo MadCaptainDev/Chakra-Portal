@@ -153,18 +153,7 @@ class ReelAnalysis
         Cache::forget(self::key($reel).':error');
 
         try {
-            if (! $reel->video_url) {
-                throw new CompetitorAnalysisException('No video file was scraped for this reel.', provider: 'download');
-            }
-
-            $video = Http::timeout(60)->get($reel->video_url);
-            if ($video->failed()) {
-                // Instagram's video links are signed and expire after a few days.
-                throw new CompetitorAnalysisException(
-                    "Could not download the video (HTTP {$video->status()}). The link has probably expired — press Scrape now, then analyse again.",
-                    provider: 'download',
-                );
-            }
+            $video = self::video($reel);
 
             $analyzer = GeminiVideoAnalyzer::make();
             $uploaded = $analyzer->uploadVideo($video->body(), $video->header('Content-Type') ?: 'video/mp4');
@@ -204,6 +193,43 @@ class ReelAnalysis
             self::remember($reel, $e->getMessage());
             throw $e;
         }
+    }
+
+    /**
+     * The reel's video. Instagram's links are signed and die within days;
+     * with yt-dlp on the server a dead or missing one is replaced from the
+     * reel's public page, and kept for the next look.
+     */
+    private static function video(CompetitorReel $reel): \Illuminate\Http\Client\Response
+    {
+        if ($reel->video_url) {
+            $video = Http::timeout(60)->get($reel->video_url);
+            if ($video->successful()) {
+                return $video;
+            }
+        }
+
+        if (CompetitorReel::canRefetch() && $reel->permalink()) {
+            try {
+                $fresh = app(\App\Services\Instagram\YtDlp::class)->find($reel->permalink())['video'];
+            } catch (\RuntimeException $e) {
+                throw new CompetitorAnalysisException($e->getMessage(), provider: 'download');
+            }
+            $reel->forceFill(['video_url' => $fresh])->save();
+            $video = Http::timeout(60)->get($fresh);
+            if ($video->successful()) {
+                return $video;
+            }
+        }
+
+        if (! $reel->video_url) {
+            throw new CompetitorAnalysisException('No video file was scraped for this reel.', provider: 'download');
+        }
+
+        throw new CompetitorAnalysisException(
+            'Could not download the video ('.(isset($video) ? 'HTTP '.$video->status() : 'no link').'). The link has probably expired — press Scrape now, then analyse again.',
+            provider: 'download',
+        );
     }
 
     private static function remember(CompetitorReel $reel, string $message): void

@@ -322,6 +322,48 @@ class CompetitorAnalysisTest extends TestCase
         $this->assertNotNull(CompetitorReelAnalysis::where('competitor_reel_id', $good->id)->first());
     }
 
+    public function test_an_expired_link_is_replaced_through_yt_dlp_and_kept(): void
+    {
+        CompetitorSetting::current()->update(['gemini_api_key' => 'gemini-key']);
+        config(['services.ytdlp.binary' => PHP_BINARY, 'services.ytdlp.tmp' => '']);
+        \Illuminate\Support\Facades\Process::fake(['*' => \Illuminate\Support\Facades\Process::result(output: json_encode(['url' => 'https://cdn.example.com/fresh.mp4']))]);
+        $reel = CompetitorReel::create([
+            'competitor_account_id' => $this->account()->id, 'platform_post_id' => 'old', 'short_code' => 'DezBaOaMirW',
+            // Scraped three weeks ago: its signed link died long since.
+            'video_url' => 'https://cdn.example.com/dead.mp4', 'play_count' => 999, 'scraped_at' => now()->subWeeks(3),
+        ]);
+        Http::fake([
+            'cdn.example.com/dead.mp4' => Http::response('', 403),
+            'cdn.example.com/fresh.mp4' => Http::response('fake video bytes', 200, ['Content-Type' => 'video/mp4']),
+            'generativelanguage.googleapis.com/upload/*' => Http::response([
+                'file' => ['name' => 'files/abc123', 'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/abc123', 'mimeType' => 'video/mp4'],
+            ], 200),
+            'generativelanguage.googleapis.com/v1beta/files/*' => Http::response(['state' => 'ACTIVE'], 200),
+            'generativelanguage.googleapis.com/v1beta/models/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => self::readJson('# Breakdown')]]]]],
+            ], 200),
+        ]);
+
+        $this->artisan('competitors:analyze')->assertExitCode(0);
+
+        $this->assertNotNull(CompetitorReelAnalysis::where('competitor_reel_id', $reel->id)->first());
+        $this->assertSame('https://cdn.example.com/fresh.mp4', $reel->fresh()->video_url);
+        \Illuminate\Support\Facades\Process::assertRan(fn ($p) => in_array('https://www.instagram.com/reel/DezBaOaMirW/', $p->command, true));
+    }
+
+    public function test_without_yt_dlp_an_old_reel_stays_out_of_the_queue(): void
+    {
+        CompetitorReel::create([
+            'competitor_account_id' => $this->account()->id, 'platform_post_id' => 'old', 'short_code' => 'ABC',
+            'video_url' => 'https://cdn.example.com/dead.mp4', 'play_count' => 999, 'scraped_at' => now()->subWeeks(3),
+        ]);
+
+        $this->assertSame(0, CompetitorReel::query()->withFreshVideo()->count());
+
+        config(['services.ytdlp.binary' => PHP_BINARY]);
+        $this->assertSame(1, CompetitorReel::query()->withFreshVideo()->count());
+    }
+
     // -- From the page: Analyse buttons, the portal's Gemini key, Gemini concepts --
 
     private function admin(): \App\Models\User

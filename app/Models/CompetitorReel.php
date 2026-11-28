@@ -64,14 +64,40 @@ class CompetitorReel extends Model
      */
     public const FRESH_DAYS = 2;
 
+    /**
+     * With yt-dlp on the server a dead link is no loss: the reel's public
+     * page gives a new one (ReelAnalysis::video). Any reel a scrape saw in
+     * this window qualifies; a reel whose script failed is pushed past it
+     * (BrainQueue) until the next scrape sees it again.
+     */
+    public const REFETCH_DAYS = 60;
+
+    public static function canRefetch(): bool
+    {
+        return app(\App\Services\Instagram\YtDlp::class)->ready();
+    }
+
     public function scopeWithFreshVideo(Builder $query): Builder
     {
+        if (self::canRefetch()) {
+            return $query->whereNotNull('short_code')->where('scraped_at', '>=', now()->subDays(self::REFETCH_DAYS));
+        }
+
         return $query->whereNotNull('video_url')->where('scraped_at', '>=', now()->subDays(self::FRESH_DAYS));
     }
 
     public function hasFreshVideo(): bool
     {
+        if (self::canRefetch()) {
+            return $this->short_code !== null && $this->scraped_at?->gte(now()->subDays(self::REFETCH_DAYS));
+        }
+
         return $this->video_url !== null && $this->scraped_at?->gte(now()->subDays(self::FRESH_DAYS));
+    }
+
+    public function permalink(): ?string
+    {
+        return $this->short_code ? 'https://www.instagram.com/reel/'.$this->short_code.'/' : null;
     }
 
     /** A fresh video whose script has not been taken yet (no analysis, or one from before scripts). */
