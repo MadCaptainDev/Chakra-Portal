@@ -4,7 +4,9 @@ namespace App\Services\Videos;
 
 use App\Models\SocialMediaItem;
 use App\Models\Video;
+use App\Services\Instagram\InstagramException;
 use App\Services\Instagram\InstagramGraph;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -27,6 +29,13 @@ class VideoThumbnail
 
     private const FOLDER = 'uploads/video-thumbs';
 
+    /**
+     * How long a video that yielded no picture is left alone. backfill() runs
+     * after every account's sync -- a dozen times a day -- and before this
+     * each run retried the same dead posts, two log errors apiece, ~600 a day.
+     */
+    private const RETRY_AFTER_HOURS = 24;
+
     /** @return string|null the saved path, relative to public/ */
     public static function store(Video $video): ?string
     {
@@ -40,11 +49,14 @@ class VideoThumbnail
             $path = $bytes ? self::shrink($bytes, $video) : null;
         } catch (Throwable $e) {
             report($e);
+            Cache::put(self::triedKey($video), true, now()->addHours(self::RETRY_AFTER_HOURS));
 
             return null;
         }
 
         if ($path === null) {
+            Cache::put(self::triedKey($video), true, now()->addHours(self::RETRY_AFTER_HOURS));
+
             return null;
         }
 
@@ -69,6 +81,7 @@ class VideoThumbnail
             ->latest('id')
             ->limit($limit)
             ->get()
+            ->reject(fn (Video $video) => Cache::has(self::triedKey($video)))
             ->each(function (Video $video) use (&$saved) {
                 if (self::store($video)) {
                     $saved++;
@@ -118,12 +131,29 @@ class VideoThumbnail
             return $bytes;
         }
 
-        $token = $media->socialAccount?->access_token;
-        if (! $token) {
+        // A revoked or expired connection only answers "invalid token": asking
+        // again is a guaranteed failure and a log entry. The client page
+        // already asks for a reconnect; the picture comes on the next sync.
+        $account = $media->socialAccount;
+        if (! $account?->access_token || $account->needsReconnect()) {
             return null;
         }
 
-        $fresh = app(InstagramGraph::class)->get($media->platform_media_id, $token, ['fields' => 'thumbnail_url,media_url,media_type']);
+        try {
+            $fresh = app(InstagramGraph::class)->get($media->platform_media_id, $account->access_token, ['fields' => 'thumbnail_url,media_url,media_type']);
+        } catch (InstagramException $e) {
+            // 190 is the token itself, not this one post: the whole connection
+            // is dead, exactly as the sync would conclude. Recording it stops
+            // every other video of this account from asking too.
+            if ($e->apiCode === 190 || $e->status === 401) {
+                $account->recordFailure($e->userMessage(), fatal: true);
+
+                return null;
+            }
+
+            throw $e;
+        }
+
         $media->forceFill(array_filter([
             'thumbnail_url' => $fresh['thumbnail_url'] ?? null,
             'media_url' => $fresh['media_url'] ?? null,
@@ -136,6 +166,11 @@ class VideoThumbnail
     private static function imageUrl(SocialMediaItem $media): ?string
     {
         return $media->thumbnail_url ?: (strtoupper((string) $media->media_type) === 'VIDEO' ? null : $media->media_url);
+    }
+
+    private static function triedKey(Video $video): string
+    {
+        return 'video-thumb-tried:'.$video->id;
     }
 
     private static function download(?string $url): ?string

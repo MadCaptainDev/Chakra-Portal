@@ -292,7 +292,7 @@ class Server
 
             return ['status' => 422, 'ok' => false, 'error' => $e->getMessage()];
         } catch (Throwable $e) {
-            $log(false, 'Server error -- details in laravel.log.');
+            $log(false, 'Server error -- details in storage/logs.');
             Log::error('Mobile app action failed', ['tool' => $tool->name(), 'user_id' => $user->id, 'exception' => $e]);
 
             return ['status' => 500, 'ok' => false, 'error' => 'That did not work at the studio\'s end. It has been logged.'];
@@ -409,7 +409,7 @@ class Server
 
             return Protocol::result($id, Protocol::toolError($e->getMessage()));
         } catch (Throwable $e) {
-            $log(false, 'Server error -- details in laravel.log.');
+            $log(false, 'Server error -- details in storage/logs.');
 
             /*
              * Anything else is a bug. Logged in full, and reported to the model

@@ -152,6 +152,46 @@ class VideoTimelineTest extends TestCase
         $this->assertNull($video->fresh()->thumbnail_path);
     }
 
+    public function test_a_revoked_connection_is_not_asked_for_a_fresh_link(): void
+    {
+        Http::fake(['*' => Http::response('gone', 403)]);
+        $media = $this->media();
+        $media->socialAccount->forceFill(['access_token' => 'dead-token', 'status' => SocialAccount::STATUS_REVOKED])->save();
+        $video = Video::create(['content_item_id' => $this->reel()->id, 'social_media_item_id' => $media->id]);
+
+        $this->assertNull(VideoThumbnail::store($video));
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'graph.instagram.com'));
+    }
+
+    public function test_an_invalid_token_marks_the_connection_revoked_without_reporting(): void
+    {
+        \Illuminate\Support\Facades\Exceptions::fake();
+        Http::fake([
+            'cdn.example.test/*' => Http::response('gone', 403),
+            'graph.instagram.com/*' => Http::response(['error' => ['message' => 'Error validating access token', 'type' => 'OAuthException', 'code' => 190]], 400),
+        ]);
+        $media = $this->media();
+        $media->socialAccount->forceFill(['access_token' => 'stale-token', 'status' => SocialAccount::STATUS_CONNECTED])->save();
+        $video = Video::create(['content_item_id' => $this->reel()->id, 'social_media_item_id' => $media->id]);
+
+        $this->assertNull(VideoThumbnail::store($video));
+
+        $this->assertSame(SocialAccount::STATUS_REVOKED, $media->socialAccount->fresh()->status);
+        \Illuminate\Support\Facades\Exceptions::assertNothingReported();
+    }
+
+    public function test_a_video_without_a_picture_is_not_retried_on_the_same_day(): void
+    {
+        Http::fake(['*' => Http::response('gone', 403)]);
+        Video::create(['content_item_id' => $this->reel(['status' => 'Published'])->id, 'social_media_item_id' => $this->media()->id]);
+
+        $this->assertSame(0, VideoThumbnail::backfill());
+        $this->assertSame(0, VideoThumbnail::backfill());
+
+        Http::assertSentCount(1);
+    }
+
     public function test_the_timeline_reads_shoot_editing_planner_and_post_in_order(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 2)->setTime(10, 0));
