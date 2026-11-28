@@ -48,6 +48,12 @@ class ReelTranscriber
      */
     public const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash'];
 
+    /** Per model: a short reel answers in well under this; three tries must still fit a web request. */
+    private const GEMINI_TIMEOUT_SECONDS = 60;
+
+    /** Exception code for "every Gemini model is busy or silent": Whisper on Groq takes over. */
+    private const GEMINI_BUSY = 503;
+
     /** Above this the video is uploaded to Gemini's file store instead of sent inline (inline requests cap at 20 MB, base64 included). */
     private const GEMINI_INLINE_BYTES = 14 * 1024 * 1024;
 
@@ -72,7 +78,11 @@ class ReelTranscriber
         .'was not said. If the reel is not in Tamil, write it in its own language in English letters. '
         .'Then a line with only ---, then a one-line English summary of the reel.';
 
-    public function __construct(private InstagramGraph $graph, private \App\Services\Instagram\PublicReelFinder $public) {}
+    public function __construct(
+        private InstagramGraph $graph,
+        private \App\Services\Instagram\PublicReelFinder $public,
+        private \App\Services\Instagram\YtDlp $ytdlp,
+    ) {}
 
     /** A reel link (Instagram, or a direct video link). */
     public function fromUrl(string $url, ?User $by = null, bool $refresh = false, ?string $username = null): ReelTranscript
@@ -90,10 +100,19 @@ class ReelTranscriber
             }
             $media = SocialMediaItem::query()->with('socialAccount')->where('permalink', 'like', '%/'.$m[1].'/%')->first();
             if ($media) {
-                $video = $this->videoOf($media);
+                try {
+                    $video = $this->videoOf($media);
+                } catch (RuntimeException $e) {
+                    // Licensed music or a lapsed connection: the public page still plays it.
+                    if (! $this->ytdlp->ready()) {
+                        throw $e;
+                    }
+                    $video = $this->ytdlp->find($url)['video'];
+                }
             } else {
-                // Somebody else's reel: Instagram's business discovery, if Chakra's account is connected for it.
-                $found = $this->public->find($m[1], $username);
+                // Somebody else's reel: yt-dlp reads the public page; Instagram's
+                // business discovery (Chakra's Facebook-linked account) is the fallback.
+                $found = $this->somebodyElses($url, $m[1], $username);
                 $video = $found['video'];
                 $caption = $found['caption'];
             }
@@ -103,12 +122,27 @@ class ReelTranscriber
                 return $done;
             }
             $video = $url;
+            // A page rather than a file (a Facebook reel...): yt-dlp finds the file. YouTube asks this server to sign in, so it fails over to the direct-link path.
+            if ($this->ytdlp->ready() && ! preg_match('#\.(mp4|mov|m4a|mp3|webm|wav)(\?|$)#i', parse_url($url, PHP_URL_PATH) ?? '')) {
+                try {
+                    $found = $this->ytdlp->find($url);
+                    $video = $found['video'];
+                    $caption = $found['caption'];
+                } catch (RuntimeException) {
+                    // Not something yt-dlp knows: treat it as the direct link it may well be.
+                }
+            }
         }
 
         if ($this->geminiKey()) {
             $path = $this->download($video);
             try {
                 return $this->saveGemini($key, $url, $media, $by, $path, 'video/mp4', $caption ?? null);
+            } catch (RuntimeException $e) {
+                // Gemini hears Tamil better, but a Whisper transcript beats none.
+                if ($e->getCode() !== self::GEMINI_BUSY || ! $this->groqReady()) {
+                    throw $e;
+                }
             } finally {
                 @unlink($path);
             }
@@ -125,7 +159,13 @@ class ReelTranscriber
             return $done;
         }
         if ($this->geminiKey()) {
-            return $this->saveGemini($key, null, null, $by, $file->getRealPath(), $file->getMimeType() ?: 'video/mp4');
+            try {
+                return $this->saveGemini($key, null, null, $by, $file->getRealPath(), $file->getMimeType() ?: 'video/mp4');
+            } catch (RuntimeException $e) {
+                if ($e->getCode() !== self::GEMINI_BUSY || ! $this->groqReady()) {
+                    throw $e;
+                }
+            }
         }
 
         return $this->save($key, null, null, $by, fn (string $kind, array $fields) => $this->speech($kind, array_merge($fields, [[
@@ -167,18 +207,32 @@ class ReelTranscriber
         $caption ??= $media?->caption;
         $text = 'Return JSON only.'.($caption ? "\n\nThe post's caption, for context only (do not copy it into the transcript):\n".$caption : '');
 
+        $last = count(self::GEMINI_MODELS) - 1;
         foreach (self::GEMINI_MODELS as $i => $model) {
-            $response = \App\Services\Ai\GeminiBudget::during('transcribe', fn () => Http::withHeaders(['x-goog-api-key' => $apiKey])->timeout(180)
-                ->post(self::GEMINI.'/v1beta/models/'.$model.':generateContent', [
-                    'system_instruction' => ['parts' => [['text' => self::GEMINI_PROMPT]]],
-                    'contents' => [['parts' => [$video, ['text' => $text]]]],
-                    'generationConfig' => ['responseMimeType' => 'application/json', 'temperature' => 0.1],
-                ]), $by);
+            try {
+                $response = \App\Services\Ai\GeminiBudget::during('transcribe', fn () => Http::withHeaders(['x-goog-api-key' => $apiKey])->timeout(self::GEMINI_TIMEOUT_SECONDS)
+                    ->post(self::GEMINI.'/v1beta/models/'.$model.':generateContent', [
+                        'system_instruction' => ['parts' => [['text' => self::GEMINI_PROMPT]]],
+                        'contents' => [['parts' => [$video, ['text' => $text]]]],
+                        'generationConfig' => ['responseMimeType' => 'application/json', 'temperature' => 0.1],
+                    ]), $by);
+            } catch (\Illuminate\Http\Client\ConnectionException $e) {
+                // A model that hangs is as busy as one that says so -- the newest
+                // one went silent for the full three minutes on 2026-11-28.
+                if ($i === $last) {
+                    throw new RuntimeException('Gemini is not answering right now. Try again in a few minutes.', self::GEMINI_BUSY);
+                }
+
+                continue;
+            }
             $retired = in_array($response->status(), [400, 404], true) && preg_match('/no longer available|not found|is not supported/i', (string) $response->json('error.message'));
             $busy = in_array($response->status(), [429, 500, 503], true);
-            if (! ($retired || $busy) || $i === count(self::GEMINI_MODELS) - 1) {
+            if (! ($retired || $busy) || $i === $last) {
                 break;
             }
+        }
+        if (in_array($response->status(), [429, 500, 503], true)) {
+            throw new RuntimeException('Gemini is busy right now ('.mb_substr((string) $response->json('error.message'), 0, 120).'). Try again in a few minutes.', self::GEMINI_BUSY);
         }
         $reply = $this->json($response, 'Gemini');
 
@@ -223,6 +277,24 @@ class ReelTranscriber
         }
 
         return $file['uri'] ?? throw new RuntimeException('Gemini did not finish reading the video. Try again.');
+    }
+
+    /** @return array{video: string, caption: ?string} */
+    private function somebodyElses(string $url, string $shortcode, ?string $username): array
+    {
+        if (! $this->ytdlp->ready()) {
+            return $this->public->find($shortcode, $username);
+        }
+
+        try {
+            return $this->ytdlp->find($url);
+        } catch (RuntimeException $e) {
+            if (! $this->public->ready()) {
+                throw $e;
+            }
+
+            return $this->public->find($shortcode, $username);
+        }
     }
 
     /** The video, saved to a temporary file (Gemini needs the bytes, not a link). */
@@ -300,6 +372,13 @@ class ReelTranscriber
         [$lines, $summary] = array_pad(preg_split('/^\s*---\s*$/m', $out, 2), 2, null);
 
         return [trim((string) $lines) ?: null, $summary !== null ? trim($summary) : null];
+    }
+
+    private function groqReady(): bool
+    {
+        $settings = AiSetting::current();
+
+        return $settings->providerName() === AiSetting::PROVIDER_GROQ && $settings->hasKey();
     }
 
     private function key(): string

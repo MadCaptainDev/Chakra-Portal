@@ -30,7 +30,7 @@
                 <x-input-error :messages="$errors->get('video')" />
                 <p class="text-xs text-brand-100/50">
                     Links work for our clients' reels, public reels of business and creator accounts{{ app(\App\Services\Instagram\PublicReelFinder::class)->ready() ? '' : ' (once Chakra\'s Instagram is connected in Settings → Assistant)' }}, and direct video links.
-                    Personal accounts and reels with licensed music: save the reel on your phone and upload it here. Up to {{ $maxMb }} MB.
+                    Private accounts, or a reel the link can't open: save the reel on your phone and upload it here. Up to {{ $maxMb }} MB.
                 </p>
 
                 <button type="submit" :disabled="busy"

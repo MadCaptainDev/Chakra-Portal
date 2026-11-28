@@ -33,6 +33,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Reel video links for anybody's public reel (App\Services\Instagram\YtDlp). Off when unset.
+    'ytdlp' => [
+        'binary' => env('YTDLP_BINARY'),
+        'tmp' => env('YTDLP_TMP'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

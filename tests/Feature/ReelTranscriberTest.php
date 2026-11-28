@@ -109,6 +109,26 @@ class ReelTranscriberTest extends TestCase
             && data_get($r->data(), 'contents.0.parts.0.inline_data.mime_type') === 'video/mp4');
         Http::assertNotSent(fn ($r) => str_contains($r->url(), 'api.groq.com'));
     }
+    public function test_when_every_gemini_model_is_busy_whisper_on_groq_takes_over(): void
+    {
+        $this->clientReel();
+        AiSetting::current()->forceFill(['gemini_api_key' => 'AIza_test'])->save();
+        Http::fake([
+            'graph.instagram.com/*' => Http::response(['media_url' => 'https://cdn.example/reel.mp4']),
+            'cdn.example/*' => Http::response(str_repeat('v', 2048)),
+            'generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'This model is currently experiencing high demand.']], 503),
+            'api.groq.com/openai/v1/audio/transcriptions' => Http::response(['text' => 'ஸ்டெப் கட் நல்லா இருக்கும்', 'language' => 'Tamil', 'duration' => 37.4]),
+            'api.groq.com/openai/v1/audio/translations' => Http::response(['text' => 'Step cut will look good']),
+            'api.groq.com/openai/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => "Step cut nalla irukkum.\n---\nWhich haircuts suit which face."]]]]),
+        ]);
+
+        $out = (new TranscribeReel)->handle(['url' => 'https://www.instagram.com/reel/ABC123/'], $this->writer);
+
+        $this->assertSame('Step cut nalla irukkum.', $out['tanglish']);
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'generativelanguage.googleapis.com'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'audio/transcriptions'));
+    }
+
     public function test_a_public_reel_is_found_through_business_discovery_and_its_poster_from_oembed(): void
     {
         AiSetting::current()->forceFill(['gemini_api_key' => 'AIza_test', 'meta_discovery_token' => 'EAA_test', 'meta_discovery_ig_id' => '999', 'meta_discovery_username' => 'chakra'])->save();
@@ -129,6 +149,49 @@ class ReelTranscriberTest extends TestCase
         $this->assertSame('Bridal look ready.', $out['tanglish']);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'business_discovery.username') && str_contains(urldecode($r->url()), 'username(competitor_salon)'));
         Http::assertSent(fn ($r) => str_contains($r->url(), 'cdn.example/pub.mp4'));
+    }
+
+    private function withYtDlp(string $videoUrl = 'https://cdn.example/yt.mp4', int $exitCode = 0, string $stderr = ''): void
+    {
+        config(['services.ytdlp.binary' => PHP_BINARY, 'services.ytdlp.tmp' => '']);
+        \Illuminate\Support\Facades\Process::fake(['*' => \Illuminate\Support\Facades\Process::result(
+            output: $exitCode === 0 ? json_encode(['url' => $videoUrl, 'description' => 'Bridal look', 'duration' => 20.2]) : '',
+            errorOutput: $stderr,
+            exitCode: $exitCode,
+        )]);
+    }
+
+    public function test_somebody_elses_reel_is_fetched_with_yt_dlp(): void
+    {
+        $this->withYtDlp();
+
+        $out = (new TranscribeReel)->handle(['url' => 'https://www.instagram.com/reel/PUB777/?igsh=abc'], $this->writer);
+
+        $this->assertSame('Step cut nalla irukkum.', $out['tanglish']);
+        \Illuminate\Support\Facades\Process::assertRan(fn ($process) => in_array('https://www.instagram.com/reel/PUB777/?igsh=abc', $process->command, true)
+            && in_array('--dump-json', $process->command, true));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'audio/transcriptions') && str_contains($r->body(), 'https://cdn.example/yt.mp4'));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'graph.facebook.com'));
+    }
+
+    public function test_a_client_reel_instagram_will_not_hand_over_falls_back_to_yt_dlp(): void
+    {
+        // The client's connection has lapsed, so Instagram's API cannot give the video.
+        $this->clientReel()->socialAccount->forceFill(['access_token' => null])->save();
+        $this->withYtDlp();
+
+        (new TranscribeReel)->handle(['url' => 'https://www.instagram.com/reel/ABC123/'], $this->writer);
+
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'audio/transcriptions') && str_contains($r->body(), 'https://cdn.example/yt.mp4'));
+    }
+
+    public function test_a_reel_yt_dlp_cannot_open_says_why(): void
+    {
+        $this->withYtDlp(exitCode: 1, stderr: "ERROR: [Instagram] PUB777: Requested content is not available, rate-limit reached or login required. Use --cookies\n");
+
+        $this->expectException(ToolException::class);
+        $this->expectExceptionMessage('Upload the video instead');
+        (new TranscribeReel)->handle(['url' => 'https://www.instagram.com/reel/PUB777/'], $this->writer);
     }
 
     public function test_without_the_connection_a_public_reel_says_how_to_get_it(): void
