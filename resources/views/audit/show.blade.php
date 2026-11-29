@@ -162,7 +162,18 @@
             {{-- Reel ideas --}}
             <div class="mt-8">
                 <h2 class="text-xl font-bold">3 reels to make next</h2>
-                @if ($ai['ideas'] ?? null)
+                @if ($audit->aiPending())
+                    <div class="mt-4 {{ $card }} flex items-center gap-4"
+                         x-data x-init="setInterval(async () => {
+                            try {
+                                const r = await fetch('{{ route('audit.status', $audit) }}', { headers: { Accept: 'application/json' } });
+                                if (! (await r.json()).ai_pending) location.reload();
+                            } catch (e) {}
+                         }, 5000)">
+                        <div class="h-8 w-8 shrink-0 rounded-full border-4 border-brand-400/30 border-t-brand-400 animate-spin"></div>
+                        <p class="text-brand-100/70">We're watching your best reel and writing 3 ideas for you. Keep reading — this fills in by itself.</p>
+                    </div>
+                @elseif ($ai['ideas'] ?? null)
                     <div class="mt-4 grid md:grid-cols-3 gap-4">
                         @foreach ($ai['ideas'] as $i => $idea)
                             <div class="{{ $card }}">

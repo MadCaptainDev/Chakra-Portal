@@ -30,6 +30,9 @@ class GeminiVideoAnalyzer
     /** One answer about a whole reel can take minutes on a thinking model. */
     private const ASK_SECONDS = 270;
 
+    /** Per ask() call. A visitor waiting on a page (the free audit) lowers it. */
+    public int $askSeconds = self::ASK_SECONDS;
+
     /** The model that answered last; the first of $models until one is retired. */
     public string $model;
 
@@ -153,7 +156,7 @@ class GeminiVideoAnalyzer
         for ($attempt = 0; $attempt < $maxRetries; $attempt++) {
             try {
                 $response = \App\Services\Ai\GeminiBudget::during('competitor', fn () => Http::withHeaders(['x-goog-api-key' => $this->apiKey])
-                    ->connectTimeout(15)->timeout(self::ASK_SECONDS)->asJson()->post($url, [
+                    ->connectTimeout(15)->timeout($this->askSeconds)->asJson()->post($url, [
                         'contents' => [[
                             'role' => 'user',
                             'parts' => [

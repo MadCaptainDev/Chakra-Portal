@@ -29,6 +29,9 @@ class InstagramAuditor
 
     private const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 
+    /** Per Gemini call, and one try per model: a busy Gemini gives up in about a minute, not five. */
+    private const GEMINI_SECONDS = 75;
+
     public function run(InstagramAudit $audit): void
     {
         $audit->forceFill(['status' => InstagramAudit::STATUS_RUNNING, 'started_at' => now(), 'error' => null])->save();
@@ -75,13 +78,17 @@ class InstagramAuditor
                 'report' => $report,
             ])->save();
 
+            // The numbers are the report: show it now. The AI part fills in
+            // while the visitor reads (Gemini can take minutes when busy).
+            $audit->forceFill(['report' => $report + ['ai_pending' => true], 'status' => InstagramAudit::STATUS_DONE, 'finished_at' => now()])->save();
+
             try {
                 $report['ai'] = $this->ai($audit, $stats);
             } catch (Throwable $e) {
-                Log::warning('Free audit: AI part skipped', ['audit_id' => $audit->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+                Log::error('Free audit: AI part skipped', ['audit_id' => $audit->id, 'error' => mb_substr($e->getMessage(), 0, 300)]);
             }
 
-            $audit->forceFill(['report' => $report, 'status' => InstagramAudit::STATUS_DONE, 'finished_at' => now()])->save();
+            $audit->forceFill(['report' => $report + ['ai_pending' => false]])->save();
         } catch (Throwable $e) {
             report($e);
             $this->fail($audit, 'Instagram did not answer in time. We have your details and will send the audit on WhatsApp shortly.');
@@ -101,7 +108,7 @@ class InstagramAuditor
             return false;
         }
 
-        $audit->forceFill($recent->only(['profile', 'posts', 'stats', 'report', 'score']) + [
+        $audit->forceFill(['report' => ['ai_pending' => false] + (array) $recent->report] + $recent->only(['profile', 'posts', 'stats', 'score']) + [
             'status' => InstagramAudit::STATUS_DONE,
             'finished_at' => now(),
         ])->save();
@@ -186,11 +193,12 @@ class InstagramAuditor
         }
 
         $gemini = GeminiVideoAnalyzer::make();
+        $gemini->askSeconds = self::GEMINI_SECONDS;
         $file = $gemini->uploadVideo($video->body(), $video->header('Content-Type') ?: 'video/mp4');
         $raw = $gemini->ask($file['uri'], $file['mimeType'], $this->prompt($audit, $stats, $best), [
             'responseMimeType' => 'application/json',
             'temperature' => 0.6,
-        ]);
+        ], maxRetries: 1);
 
         $out = json_decode(trim(preg_replace('/^```(?:json)?|```$/m', '', $raw)), true);
         if (! is_array($out) || empty($out['ideas'])) {

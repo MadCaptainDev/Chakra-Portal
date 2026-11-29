@@ -102,7 +102,7 @@ class FreeAuditController extends Controller
             ])->save();
         }
 
-        return response()->json(['status' => $audit->status, 'finished' => $audit->isFinished()]);
+        return response()->json(['status' => $audit->status, 'finished' => $audit->isFinished(), 'ai_pending' => $audit->aiPending()]);
     }
 
     /** Pre-written, so the visitor's first message opens the WhatsApp conversation. */

@@ -60,6 +60,14 @@ class InstagramAudit extends Model
         return in_array($this->status, [self::STATUS_DONE, self::STATUS_FAILED], true);
     }
 
+    /** The report is up and Gemini is still writing the reel ideas (until it finishes, or gives up). */
+    public function aiPending(): bool
+    {
+        return $this->status === self::STATUS_DONE
+            && ($this->report['ai_pending'] ?? false)
+            && $this->finished_at?->gt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
+    }
+
     /** Still queued or running, but too long ago for any process to be on it. */
     public function isStuck(): bool
     {

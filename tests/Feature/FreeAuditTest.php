@@ -181,6 +181,23 @@ class FreeAuditTest extends TestCase
         $this->assertNull(collect($stats['posts'])->firstWhere('short_code', 'B')['likes']);
     }
 
+    public function test_the_report_shows_while_the_reel_ideas_are_still_being_written(): void
+    {
+        $audit = InstagramAudit::create(['username' => 'suryas_test', 'name' => 'Surya', 'phone' => '9876543210']);
+        $audit->forceFill([
+            'status' => InstagramAudit::STATUS_DONE, 'finished_at' => now(), 'score' => 55,
+            'stats' => ['followers' => 4000, 'sample' => 10], 'report' => ['score' => ['total' => 55], 'checks' => ['good' => [], 'fix' => []], 'ai' => null, 'ai_pending' => true],
+        ])->save();
+
+        $this->getJson(route('audit.status', $audit))->assertJson(['finished' => true, 'ai_pending' => true]);
+        $this->get(route('audit.show', $audit))->assertOk()->assertSee('writing 3 ideas for you');
+
+        // Gemini died with its process: after the stuck window the page stops waiting.
+        $audit->forceFill(['finished_at' => now()->subMinutes(20)])->save();
+        $this->getJson(route('audit.status', $audit))->assertJson(['ai_pending' => false]);
+        $this->get(route('audit.show', $audit))->assertSee('send them to you on WhatsApp');
+    }
+
     public function test_the_score_adds_up_to_at_most_a_hundred(): void
     {
         $best = ['posts_per_week' => 5, 'days_since_last_post' => 1, 'reels_share' => 100, 'views_per_follower' => 2, 'engagement_rate' => 5, 'bio_has_link' => true, 'cta_share' => 60];
