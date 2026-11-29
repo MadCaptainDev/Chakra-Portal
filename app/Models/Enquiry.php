@@ -23,6 +23,7 @@ class Enquiry extends Model
         'portfolio' => 'Portfolio grid',
         'case-study' => 'Case study',
         'showreel' => 'Showreel page',
+        'audit' => 'Free reel audit',
     ];
 
     protected $fillable = [

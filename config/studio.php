@@ -28,6 +28,9 @@ return [
     // Digits only, country code first, e.g. '919876543210'.
     'whatsapp' => env('STUDIO_WHATSAPP'),
 
+    // Free reel audits (/free-audit) run per day before the rest wait for the team; each costs Apify + Gemini.
+    'audit_daily_limit' => (int) env('AUDIT_DAILY_LIMIT', 20),
+
     'address' => [
         'street' => env('STUDIO_STREET'),
         'locality' => env('STUDIO_LOCALITY'),   // e.g. 'Manapparai'

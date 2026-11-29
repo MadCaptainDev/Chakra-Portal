@@ -34,31 +34,7 @@ class EnquiryController extends Controller
         // which discards it entirely - the row is the only durable record.
         $enquiry = Enquiry::create($fields + $attribution + ['ip_address' => $request->ip()]);
 
-        $recipient = CompanySetting::current()->notification_email
-            ?: config('mail.from.address');
-
-        try {
-            Notification::route('mail', $recipient)->notify(new EnquiryReceived($fields));
-        } catch (Throwable $e) {
-            // No enquiry content in the log: it is already safely in the table.
-            Log::error('Enquiry email failed', [
-                'enquiry_id' => $enquiry->id,
-                'recipient' => $recipient,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        // Its own try/catch, separate from the mail above: a push failure
-        // must not be reported as though the mail failed, or the other way
-        // round -- each channel's outage is its own line in the log.
-        try {
-            Notification::send(User::canSee('enquiries')->get(), new EnquiryReceivedPush($enquiry));
-        } catch (Throwable $e) {
-            Log::error('Enquiry push failed', [
-                'enquiry_id' => $enquiry->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        \App\Support\EnquiryAlerts::send($enquiry, $fields);
 
         // The enquiry is recorded either way, so the sender always gets a
         // straight answer - a mail failure is our problem, not theirs.

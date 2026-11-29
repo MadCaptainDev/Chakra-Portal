@@ -242,6 +242,12 @@ Route::middleware('throttle:30,1')->group(function () {
     });
 });
 
+// Free reel audit: the lead form on the public site, its report, and the report's poll.
+Route::get('/free-audit', [\App\Http\Controllers\FreeAuditController::class, 'create'])->name('audit.create');
+Route::post('/free-audit', [\App\Http\Controllers\FreeAuditController::class, 'store'])->middleware('throttle:3,10')->name('audit.store');
+Route::get('/free-audit/{audit}', [\App\Http\Controllers\FreeAuditController::class, 'show'])->name('audit.show');
+Route::get('/free-audit/{audit}/status', [\App\Http\Controllers\FreeAuditController::class, 'status'])->middleware('throttle:60,1')->name('audit.status');
+
 // Public enquiry form. Throttled because it is unauthenticated and sends mail.
 Route::post('/enquiry', [EnquiryController::class, 'store'])
     ->middleware('throttle:5,1')

@@ -1,5 +1,11 @@
 @php
     $replySubject = rawurlencode('Re: your enquiry to Chakra Productions');
+    // A free reel audit's lead: its report, and WhatsApp in place of email.
+    $audit = \App\Models\InstagramAudit::firstWhere('enquiry_id', $enquiry->id);
+    $waDigits = preg_replace('/\D/', '', (string) $enquiry->phone);
+    if (strlen($waDigits) === 10) {
+        $waDigits = '91'.$waDigits;
+    }
 @endphp
 
 <x-app-layout title="Enquiry">
@@ -12,10 +18,23 @@
                 <x-badge :status="$enquiry->displayStatus()" class="shrink-0" />
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <a href="mailto:{{ $enquiry->email }}?subject={{ $replySubject }}"
-                   class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 bg-brand-400 border border-transparent rounded-md font-semibold text-xs text-brand-900 uppercase tracking-widest hover:bg-brand-500">
-                    Reply by email
-                </a>
+                @if ($audit)
+                    <a href="{{ route('audit.show', $audit) }}" target="_blank"
+                       class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 bg-white/5 border border-white/15 rounded-md font-semibold text-xs text-brand-100/80 uppercase tracking-widest hover:bg-white/[0.09]">
+                        Open their audit
+                    </a>
+                @endif
+                @if ($enquiry->email)
+                    <a href="mailto:{{ $enquiry->email }}?subject={{ $replySubject }}"
+                       class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 bg-brand-400 border border-transparent rounded-md font-semibold text-xs text-brand-900 uppercase tracking-widest hover:bg-brand-500">
+                        Reply by email
+                    </a>
+                @elseif ($waDigits !== '')
+                    <a href="https://wa.me/{{ $waDigits }}" target="_blank" rel="noopener"
+                       class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 bg-brand-400 border border-transparent rounded-md font-semibold text-xs text-brand-900 uppercase tracking-widest hover:bg-brand-500">
+                        Reply on WhatsApp
+                    </a>
+                @endif
 
                 <form method="POST" action="{{ route('enquiries.handled', $enquiry) }}">
                     @csrf
@@ -45,9 +64,13 @@
                 <div>
                     <dt class="text-xs text-brand-100/60 uppercase">Email</dt>
                     <dd class="mt-0.5">
-                        <a href="mailto:{{ $enquiry->email }}" class="font-medium text-brand-300 hover:text-brand-200 break-all">
-                            {{ $enquiry->email }}
-                        </a>
+                        @if ($enquiry->email)
+                            <a href="mailto:{{ $enquiry->email }}" class="font-medium text-brand-300 hover:text-brand-200 break-all">
+                                {{ $enquiry->email }}
+                            </a>
+                        @else
+                            <span class="text-brand-100/50">Not given</span>
+                        @endif
                     </dd>
                 </div>
                 <div>

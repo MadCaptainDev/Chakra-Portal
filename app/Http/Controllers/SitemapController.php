@@ -22,6 +22,7 @@ class SitemapController extends Controller
 
         $urls = [
             ['loc' => url('/'), 'lastmod' => $latest, 'priority' => '1.0'],
+            ['loc' => route('audit.create'), 'lastmod' => null, 'priority' => '0.9'],
         ];
 
         if ($published->isNotEmpty()) {

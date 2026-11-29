@@ -31,11 +31,14 @@ class EnquiryReceived extends Notification
 
         $mail = (new MailMessage)
             ->subject("New project enquiry from {$name}")
-            // Reply goes straight back to the enquirer, not to ourselves.
-            ->replyTo($this->enquiry['email'], $name)
             ->greeting('New enquiry from the website')
-            ->line("**Name:** {$name}")
-            ->line("**Email:** {$this->enquiry['email']}");
+            ->line("**Name:** {$name}");
+
+        // The free reel audit asks for WhatsApp, not email.
+        if (! empty($this->enquiry['email'])) {
+            // Reply goes straight back to the enquirer, not to ourselves.
+            $mail->replyTo($this->enquiry['email'], $name)->line("**Email:** {$this->enquiry['email']}");
+        }
 
         if (! empty($this->enquiry['phone'])) {
             $mail->line("**Phone:** {$this->enquiry['phone']}");

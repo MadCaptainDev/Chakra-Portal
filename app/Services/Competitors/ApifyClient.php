@@ -93,6 +93,45 @@ class ApifyClient
     }
 
     /**
+     * For the free reel audit: the profile (details mode) and its latest
+     * posts with view counts (posts mode -- details mode leaves views out),
+     * fetched side by side so a visitor waits for one run, not two.
+     *
+     * @return array{0: array<string, mixed>|null, 1: list<array<string, mixed>>}
+     */
+    public function profileAndPosts(string $username, int $posts = 12): array
+    {
+        $url = self::RUN_URL.'?token='.$this->token;
+        $page = ["https://www.instagram.com/{$username}/"];
+
+        $responses = Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => [
+            $pool->as('profile')->timeout(self::TIMEOUT_SECONDS)->asJson()
+                ->post($url, ['directUrls' => $page, 'resultsType' => 'details', 'resultsLimit' => 1]),
+            $pool->as('posts')->timeout(self::TIMEOUT_SECONDS)->asJson()
+                ->post($url, ['directUrls' => $page, 'resultsType' => 'posts', 'resultsLimit' => $posts, 'addParentData' => false]),
+        ]);
+
+        foreach (['profile', 'posts'] as $key) {
+            if (! $responses[$key] instanceof Response) {
+                throw new \RuntimeException('Instagram data could not be fetched right now.');
+            }
+        }
+
+        $profile = $this->result($responses['profile'], 'profileAndPosts')[0] ?? null;
+        // An unknown handle comes back as a single {"error": ...} item, not as a failure.
+        if (is_array($profile) && (isset($profile['error']) || blank($profile['username'] ?? null))) {
+            $profile = null;
+        }
+
+        $items = array_values(array_filter(
+            $this->result($responses['posts'], 'profileAndPosts'),
+            fn ($item) => is_array($item) && ! isset($item['error']) && filled($item['shortCode'] ?? null),
+        ));
+
+        return [$profile, $items];
+    }
+
+    /**
      * @param  array<string, mixed>  $body
      */
     private function post(array $body): Response

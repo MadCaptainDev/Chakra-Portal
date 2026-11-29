@@ -24,6 +24,7 @@
         // Its own page once people are switched on in Website → Team page.
         'Team' => \App\Models\TeamMember::visible()->exists() ? route('team') : $anchor('#team'),
         'Contact' => $anchor('#contact'),
+        'Free audit' => route('audit.create'),
     ]);
 @endphp
 
@@ -74,7 +75,7 @@
     @php
         // The marketing pages count their visitors and offer WhatsApp. Client
         // links on this same layout (proposals, reports, approvals) do neither.
-        $marketing = in_array(request()->route()?->getName(), ['home', 'portfolio', 'portfolio.detail', 'team', 'privacy', 'terms'], true);
+        $marketing = in_array(request()->route()?->getName(), ['home', 'portfolio', 'portfolio.detail', 'team', 'privacy', 'terms', 'audit.create', 'audit.show'], true);
     @endphp
     @if ($marketing)
         <meta name="site-track" content="{{ url('/') }}" @auth data-staff="1" @endauth>

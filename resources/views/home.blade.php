@@ -449,6 +449,15 @@
                         you need it, and we will come back with how we would approach it.
                     </p>
 
+                    <a href="{{ route('audit.create') }}" data-track="cta" data-track-label="Free audit (contact)"
+                       class="mt-6 flex items-center gap-4 rounded-xl bg-brand-400/10 ring-1 ring-brand-400/30 p-4 hover:bg-brand-400/15 transition-colors">
+                        <span class="text-2xl">📊</span>
+                        <span>
+                            <span class="block font-semibold text-white">Not sure yet? Get a free Instagram audit</span>
+                            <span class="block text-sm text-brand-100/60">Your score, what to fix, and 3 reel ideas — in 2 minutes.</span>
+                        </span>
+                    </a>
+
                     @if (array_filter($contact) || array_filter($social))
                         <div class="mt-8 space-y-3 text-sm">
                             @if ($contact['email'])
