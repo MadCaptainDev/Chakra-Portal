@@ -124,7 +124,7 @@ class InstagramAuditor
      */
     private function keepPosts(array $posts, InstagramAudit $audit): array
     {
-        $shown = collect($posts)->sortByDesc(fn ($p) => $p['views'] ?? ($p['likes'] + $p['comments']))->take(3)->pluck('short_code')->all();
+        $shown = collect($posts)->sortByDesc(fn ($p) => $p['views'] ?? (($p['likes'] ?? 0) + $p['comments']))->take(3)->pluck('short_code')->all();
 
         return array_map(function (array $p) use ($shown, $audit) {
             $p['image'] = in_array($p['short_code'], $shown, true) ? $this->keepImage($p['image_url'], $audit, $p['short_code'], 360) : null;
@@ -218,7 +218,7 @@ class InstagramAuditor
     private function prompt(InstagramAudit $audit, array $stats, array $best): string
     {
         $captions = collect($stats['posts'])->take(12)
-            ->map(fn ($p) => '- ['.$p['type'].', '.($p['views'] !== null ? number_format($p['views']).' views, ' : '').$p['likes'].' likes] '.str_replace("\n", ' ', mb_substr($p['caption'], 0, 160)))
+            ->map(fn ($p) => '- ['.$p['type'].', '.($p['views'] !== null ? number_format($p['views']).' views, ' : '').($p['likes'] ?? 'hidden').' likes] '.str_replace("\n", ' ', mb_substr($p['caption'], 0, 160)))
             ->implode("\n");
 
         return 'You are a senior social media strategist at Chakra Productions, a reel and video studio in Trichy, Tamil Nadu. '

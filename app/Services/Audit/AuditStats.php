@@ -43,10 +43,12 @@ class AuditStats
 
         $views = $withViews->pluck('views')->sort()->values();
         $median = $views->isEmpty() ? null : (int) $views->median();
-        $engagement = $followers > 0 && $posts->isNotEmpty()
-            ? round($posts->avg(fn ($p) => $p['likes'] + $p['comments']) / $followers * 100, 2)
+        // Posts with hidden like counts say nothing about engagement: left out, not counted as zero.
+        $counted = $posts->whereNotNull('likes');
+        $engagement = $followers > 0 && $counted->isNotEmpty()
+            ? round($counted->avg(fn ($p) => $p['likes'] + $p['comments']) / $followers * 100, 2)
             : null;
-        $best = $withViews->sortByDesc('views')->first() ?? $videos->sortByDesc(fn ($p) => $p['likes'] + $p['comments'])->first();
+        $best = $withViews->sortByDesc('views')->first() ?? $videos->sortByDesc(fn ($p) => ($p['likes'] ?? 0) + $p['comments'])->first();
 
         return [
             'followers' => $followers,
@@ -83,7 +85,8 @@ class AuditStats
             'is_video' => $isVideo,
             'posted_at' => Carbon::parse($p['timestamp'])->toIso8601String(),
             'views' => is_numeric($views) && $views > 0 ? (int) $views : null,
-            'likes' => max(0, (int) ($p['likesCount'] ?? 0)),
+            // Instagram hides like counts on some posts; Apify reports those as -1.
+            'likes' => isset($p['likesCount']) && (int) $p['likesCount'] >= 0 ? (int) $p['likesCount'] : null,
             'comments' => max(0, (int) ($p['commentsCount'] ?? 0)),
             'seconds' => isset($p['videoDuration']) ? (int) round((float) $p['videoDuration']) : null,
             'caption' => mb_substr($caption, 0, 400),

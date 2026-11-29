@@ -168,6 +168,19 @@ class FreeAuditTest extends TestCase
         $this->getJson(route('audit.status', $audit))->assertJson(['finished' => false]);
     }
 
+    public function test_hidden_like_counts_are_left_out_of_engagement_not_counted_as_zero(): void
+    {
+        $posts = [
+            ['shortCode' => 'A', 'type' => 'Image', 'timestamp' => now()->toIso8601String(), 'likesCount' => 100, 'commentsCount' => 0],
+            ['shortCode' => 'B', 'type' => 'Image', 'timestamp' => now()->toIso8601String(), 'likesCount' => -1, 'commentsCount' => 0],
+        ];
+
+        $stats = AuditStats::from(['followersCount' => 1000], $posts);
+
+        $this->assertSame(10.0, (float) $stats['engagement_rate']);
+        $this->assertNull(collect($stats['posts'])->firstWhere('short_code', 'B')['likes']);
+    }
+
     public function test_the_score_adds_up_to_at_most_a_hundred(): void
     {
         $best = ['posts_per_week' => 5, 'days_since_last_post' => 1, 'reels_share' => 100, 'views_per_follower' => 2, 'engagement_rate' => 5, 'bio_has_link' => true, 'cta_share' => 60];
