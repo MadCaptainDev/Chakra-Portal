@@ -246,6 +246,7 @@ Route::middleware('throttle:30,1')->group(function () {
 Route::get('/free-audit', [\App\Http\Controllers\FreeAuditController::class, 'create'])->name('audit.create');
 Route::post('/free-audit', [\App\Http\Controllers\FreeAuditController::class, 'store'])->middleware('throttle:3,10')->name('audit.store');
 Route::get('/free-audit/{audit}', [\App\Http\Controllers\FreeAuditController::class, 'show'])->name('audit.show');
+Route::get('/free-audit/{audit}/story.jpg', [\App\Http\Controllers\FreeAuditController::class, 'story'])->middleware('throttle:30,1')->name('audit.story');
 Route::get('/free-audit/{audit}/status', [\App\Http\Controllers\FreeAuditController::class, 'status'])->middleware('throttle:60,1')->name('audit.status');
 
 // Public enquiry form. Throttled because it is unauthenticated and sends mail.

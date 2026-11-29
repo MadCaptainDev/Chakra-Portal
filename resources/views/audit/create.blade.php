@@ -41,6 +41,9 @@
         <div class="rounded-2xl bg-white/[0.04] ring-1 ring-white/10 p-6 sm:p-8">
             <form method="POST" action="{{ route('audit.store') }}" class="space-y-4">
                 @csrf
+                @if ($ref)
+                    <input type="hidden" name="ref" value="{{ $ref }}">
+                @endif
                 <div class="hidden" aria-hidden="true">
                     <label for="website">Website</label>
                     <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">

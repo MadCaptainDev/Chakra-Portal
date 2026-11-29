@@ -198,6 +198,71 @@ class FreeAuditTest extends TestCase
         $this->get(route('audit.show', $audit))->assertSee('send them to you on WhatsApp');
     }
 
+    private function doneAudit(int $score = 68): InstagramAudit
+    {
+        $audit = InstagramAudit::create(['username' => 'suryas_test', 'name' => 'Surya', 'phone' => '9876543210']);
+        $audit->forceFill([
+            'status' => InstagramAudit::STATUS_DONE, 'finished_at' => now(), 'score' => $score,
+            'profile' => ['username' => 'suryas_test'],
+            'stats' => ['followers' => 4000, 'sample' => 10, 'median_views' => 9000, 'views_per_follower' => 2.25],
+            'report' => ['score' => ['total' => $score], 'checks' => ['good' => [], 'fix' => []], 'ai' => null, 'ai_pending' => false],
+        ])->save();
+
+        return $audit;
+    }
+
+    public function test_a_finished_audit_has_a_story_picture_and_a_running_one_does_not(): void
+    {
+        $audit = $this->doneAudit();
+        $file = public_path('uploads/audits/'.$audit->token.'-story.jpg');
+
+        try {
+            $response = $this->get(route('audit.story', $audit))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+            [$width, $height] = getimagesize($file);
+            $this->assertSame([1080, 1920], [$width, $height]);
+
+            $this->get(route('audit.story', $audit).'?download=1')->assertOk()->assertDownload('instagram-audit-suryas_test.jpg');
+        } finally {
+            @unlink($file);
+        }
+
+        $running = InstagramAudit::create(['username' => 'other', 'name' => 'X', 'phone' => '9876543210']);
+        $this->get(route('audit.story', $running))->assertNotFound();
+    }
+
+    public function test_the_story_shows_a_good_score_and_the_plan_instead_of_a_poor_one(): void
+    {
+        $this->assertTrue(\App\Services\Audit\StoryCard::showsScore($this->doneAudit(68)));
+        $this->assertFalse(\App\Services\Audit\StoryCard::showsScore($this->doneAudit(38)));
+        // In the business's own voice, with its real number.
+        $this->assertSame('My reels reach 9K views each', \App\Services\Audit\StoryCard::highlightLine(['median_views' => 9000, 'views_per_follower' => 2.25]));
+        $this->assertSame('Now fixing the 3 things that matter most', \App\Services\Audit\StoryCard::highlightLine([]));
+    }
+
+    public function test_the_report_offers_the_story_with_a_link_that_credits_the_sharer(): void
+    {
+        $audit = $this->doneAudit();
+
+        $this->get(route('audit.show', $audit))->assertOk()
+            ->assertSee('Share it to your story')
+            ->assertSee('ref='.substr($audit->token, 0, 10), false)
+            ->assertSee('utm_campaign=audit-story', false);
+    }
+
+    public function test_a_lead_from_a_shared_story_is_credited_to_whoever_shared_it(): void
+    {
+        $sharer = $this->doneAudit();
+        Http::fake();
+        $ref = substr($sharer->token, 0, 10);
+
+        $this->get(route('audit.create', ['ref' => $ref]))->assertOk()->assertSee('name="ref" value="'.$ref.'"', false);
+        $this->post(route('audit.store'), ['instagram' => '@newshop', 'name' => 'New Shop', 'phone' => '9876500000', 'ref' => $ref]);
+
+        $enquiry = Enquiry::sole();
+        $this->assertSame('audit-share', $enquiry->source);
+        $this->assertStringContainsString('@suryas_test', $enquiry->prompted_by);
+    }
+
     public function test_the_score_adds_up_to_at_most_a_hundred(): void
     {
         $best = ['posts_per_week' => 5, 'days_since_last_post' => 1, 'reels_share' => 100, 'views_per_follower' => 2, 'engagement_rate' => 5, 'bio_has_link' => true, 'cta_share' => 60];

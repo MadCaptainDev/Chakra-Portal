@@ -24,6 +24,7 @@ class Enquiry extends Model
         'case-study' => 'Case study',
         'showreel' => 'Showreel page',
         'audit' => 'Free reel audit',
+        'audit-share' => 'Someone\'s shared audit story',
     ];
 
     protected $fillable = [

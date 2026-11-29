@@ -81,6 +81,50 @@
                 <p class="mt-6 text-xl sm:text-2xl font-semibold leading-snug">{{ $ai['headline'] }}</p>
             @endif
 
+            {{-- Share to a story: the picture (StoryCard) and the link that credits this audit. --}}
+            @php
+                $proud = \App\Services\Audit\StoryCard::showsScore($audit);
+                $storyUrl = route('audit.story', $audit);
+            @endphp
+            <div class="mt-6 rounded-2xl bg-gradient-to-r from-fuchsia-500/15 via-brand-400/10 to-emerald-400/10 ring-1 ring-white/10 p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+                 x-data="{
+                    file: null, copied: false, note: '',
+                    link: @js($shareLink),
+                    async init() {
+                        // Fetched ahead: a phone only opens the share sheet straight from the tap.
+                        try {
+                            const blob = await (await fetch(@js($storyUrl))).blob();
+                            this.file = new File([blob], 'my-instagram-audit.jpg', { type: 'image/jpeg' });
+                        } catch (e) {}
+                    },
+                    copy() {
+                        navigator.clipboard?.writeText(this.link).then(() => { this.copied = true; setTimeout(() => this.copied = false, 2500) });
+                    },
+                    share() {
+                        this.copy();
+                        if (this.file && navigator.canShare && navigator.canShare({ files: [this.file] })) {
+                            navigator.share({ files: [this.file] }).catch(() => {});
+                            this.note = 'Link copied — in Instagram add the Link sticker and paste it; on WhatsApp paste it as the caption.';
+                        } else {
+                            window.location = @js($storyUrl.'?download=1');
+                            this.note = 'Picture saved and link copied — post it as a story and paste the link.';
+                        }
+                    },
+                 }">
+                <img src="{{ $storyUrl }}" alt="Your story picture" loading="lazy" class="w-20 aspect-[9/16] rounded-lg object-cover ring-1 ring-white/10 shrink-0 self-center">
+                <div class="flex-1">
+                    <p class="font-semibold">{{ $proud ? 'Proud of '.$audit->score.'/100? Share it to your story' : 'Share your plan to your story' }}</p>
+                    <p class="text-sm text-brand-100/60 mt-1">A ready-made Instagram / WhatsApp story with your {{ $proud ? 'score' : 'progress' }}. One tap.</p>
+                    <p x-show="note" x-text="note" x-cloak class="text-xs text-emerald-300 mt-2"></p>
+                </div>
+                <div class="flex flex-col gap-2 sm:w-56">
+                    <button type="button" @click="share()" data-track="share" data-track-label="Audit story"
+                            class="min-h-[48px] rounded-md bg-white px-4 font-semibold text-brand-900 hover:bg-brand-100">Share to my story</button>
+                    <button type="button" @click="copy()" class="min-h-[40px] rounded-md ring-1 ring-white/20 px-4 text-sm"
+                            x-text="copied ? 'Link copied ✓' : 'Copy link'">Copy link</button>
+                </div>
+            </div>
+
             {{-- The numbers --}}
             <div class="mt-6 grid grid-cols-2 sm:grid-cols-5 gap-3">
                 @foreach ([

@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Enquiry;
 use App\Models\InstagramAudit;
 use App\Services\Audit\InstagramAuditor;
+use App\Services\Audit\StoryCard;
 use App\Support\EnquiryAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * The free reel audit on the public site. The form is the lead: the enquiry
@@ -25,9 +27,31 @@ class FreeAuditController extends Controller
         'Real estate / builder / architect', 'School / coaching / education', 'Shop / retail', 'Personal brand / creator', 'Other',
     ];
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('audit.create', ['types' => self::BUSINESS_TYPES]);
+        return view('audit.create', [
+            'types' => self::BUSINESS_TYPES,
+            // Who shared the story that brought this visitor (see shareLink()).
+            'ref' => preg_match('/^[A-Za-z0-9]{6,16}$/', (string) $request->query('ref')) ? $request->query('ref') : null,
+        ]);
+    }
+
+    /** The story picture, drawn on first ask. ?download=1 saves it instead of showing it. */
+    public function story(Request $request, InstagramAudit $audit, StoryCard $card): BinaryFileResponse
+    {
+        abort_unless($audit->status === InstagramAudit::STATUS_DONE, 404);
+        $file = public_path($card->path($audit));
+        $name = 'instagram-audit-'.$audit->username.'.jpg';
+
+        return $request->boolean('download')
+            ? response()->download($file, $name, ['Content-Type' => 'image/jpeg'])
+            : response()->file($file, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'public, max-age=3600']);
+    }
+
+    /** The link a shared story points to: carries who shared it, and is counted as its own campaign. */
+    public static function shareLink(InstagramAudit $audit): string
+    {
+        return route('audit.create', ['ref' => substr($audit->token, 0, 10), 'utm_campaign' => 'audit-story']);
     }
 
     public function store(Request $request): RedirectResponse
@@ -39,6 +63,7 @@ class FreeAuditController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'regex:/^[+0-9 ()-]{8,20}$/'],
             'business_type' => ['nullable', Rule::in(self::BUSINESS_TYPES)],
+            'ref' => ['nullable', 'regex:/^[A-Za-z0-9]{6,16}$/'],
             // Honeypot: a person never sees it.
             'website' => ['prohibited'],
         ], [
@@ -46,12 +71,18 @@ class FreeAuditController extends Controller
             'phone.regex' => 'Give a WhatsApp number we can reach, e.g. 98765 43210.',
         ]);
 
+        // Came from somebody's shared audit story: credit it.
+        $sharer = filled($data['ref'] ?? null)
+            ? InstagramAudit::query()->where('token', 'like', $data['ref'].'%')->value('username')
+            : null;
+
         $enquiry = Enquiry::create([
             'name' => $data['name'],
             'phone' => $data['phone'],
             'project' => 'Free reel audit',
             'message' => "Asked for a free reel audit of @{$data['instagram']}".($data['business_type'] ?? null ? " ({$data['business_type']})" : '').'.',
-            'source' => 'audit',
+            'source' => $sharer ? 'audit-share' : 'audit',
+            'prompted_by' => $sharer ? "@{$sharer}'s shared audit story" : null,
             'ip_address' => $request->ip(),
         ]);
         EnquiryAlerts::send($enquiry, $enquiry->only(['name', 'email', 'phone', 'project', 'message']));
@@ -88,7 +119,11 @@ class FreeAuditController extends Controller
 
     public function show(InstagramAudit $audit): View
     {
-        return view('audit.show', ['audit' => $audit, 'whatsapp' => $this->whatsappLink($audit)]);
+        return view('audit.show', [
+            'audit' => $audit,
+            'whatsapp' => $this->whatsappLink($audit),
+            'shareLink' => self::shareLink($audit),
+        ]);
     }
 
     /** What the waiting page polls. */
