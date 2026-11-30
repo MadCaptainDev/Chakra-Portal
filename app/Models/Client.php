@@ -131,6 +131,7 @@ class Client extends Model
         'report_sections_disabled' => 'array',
         'portal_sections_disabled' => 'array',
         'is_active' => 'boolean',
+        'is_dm' => 'boolean',
         'latitude' => 'float',
         'longitude' => 'float',
         'forecast_alert_depletion_date' => 'date',

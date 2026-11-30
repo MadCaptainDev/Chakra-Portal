@@ -7,17 +7,20 @@ use App\Models\ClientCredential;
 use App\Models\ClientSetupCheck;
 use App\Models\ContentAccount;
 use App\Models\SetupItem;
+use App\Models\Todo;
 use App\Models\User;
 use App\Support\ClientSetup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Mandatory setup for every DM client: Google Business Profile, Meta ad account, and the rest. */
+/** Mandatory setup for DM clients, run as assigned To-dos due in 1-2 days. */
 class ClientSetupTest extends TestCase
 {
     use RefreshDatabase;
 
     private User $admin;
+
+    private User $manager;
 
     private Client $client;
 
@@ -25,9 +28,11 @@ class ClientSetupTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->travelTo('2026-12-01 10:00');
+        $this->admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'name' => 'Keerthi']);
+        $this->manager = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'name' => 'Sanjai Kumar']);
         $this->client = Client::factory()->create(['name' => 'Janet', 'is_active' => true, 'client_type' => Client::CLIENT_TYPE_REGULAR]);
-        ContentAccount::create(['client_id' => $this->client->id, 'name' => 'Janet']);
+        $this->client->teamMembers()->attach($this->manager->id, ['role' => 'Account manager', 'is_account_manager' => true]);
     }
 
     private function item(string $label): SetupItem
@@ -35,68 +40,138 @@ class ClientSetupTest extends TestCase
         return SetupItem::query()->where('label', $label)->firstOrFail();
     }
 
-    public function test_only_clients_with_a_content_account_are_dm_clients(): void
+    private function makeDm(): void
     {
-        $other = Client::factory()->create(['name' => 'No socials', 'is_active' => true, 'client_type' => Client::CLIENT_TYPE_REGULAR]);
+        $this->actingAs($this->admin)->post(route('client-setup.dm', $this->client))->assertRedirect();
+        $this->client->refresh();
+    }
 
-        $this->assertSame(['Janet'], ClientSetup::dmClients()->pluck('name')->all());
+    private function setupTodos()
+    {
+        return Todo::query()->where('kind', Todo::KIND_SETUP)->where('client_id', $this->client->id);
+    }
+
+    public function test_a_client_is_dm_only_when_switched_on_not_for_having_a_content_account(): void
+    {
+        ContentAccount::create(['client_id' => $this->client->id, 'name' => 'Janet']);
+        $this->assertFalse(ClientSetup::isDm($this->client));
+        $this->assertSame([], ClientSetup::dmClients()->pluck('name')->all());
+
+        $this->makeDm();
         $this->assertTrue(ClientSetup::isDm($this->client));
-        $this->assertFalse(ClientSetup::isDm($other));
+        $this->assertSame(['Janet'], ClientSetup::dmClients()->pluck('name')->all());
     }
 
-    public function test_ticking_items_and_not_needed_count_towards_done(): void
+    public function test_switching_on_assigns_every_missing_item_to_the_account_manager_due_tomorrow(): void
     {
-        $start = ClientSetup::progress(ClientSetup::for($this->client));
-        $this->assertSame(0, $start['done']);
-        $this->assertSame(11, $start['total']);
+        $this->makeDm();
 
-        $gbp = $this->item('Google Business Profile');
-        $this->actingAs($this->admin)->put(route('client-setup.update', [$this->client, $gbp]), [
-            'status' => 'done', 'note' => 'Verified on 2 Dec', 'link' => 'https://business.google.com/janet',
+        $todos = $this->setupTodos()->open()->get();
+        $this->assertCount(11, $todos);
+        $this->assertSame([$this->manager->id], $todos->pluck('user_id')->unique()->values()->all());
+        $this->assertSame('2026-12-02', $todos->first()->due_on->toDateString());
+        $this->assertSame('Janet — Google Business Profile', $todos->firstWhere('setup_item_id', $this->item('Google Business Profile')->id)->title);
+
+        // Running it again changes nothing.
+        ClientSetup::sync($this->client);
+        $this->assertSame(11, $this->setupTodos()->open()->count());
+
+        // Off: they close.
+        $this->post(route('client-setup.dm', $this->client))->assertRedirect();
+        $this->assertSame(0, $this->setupTodos()->open()->count());
+        $this->assertSame(11, $this->setupTodos()->where('status', Todo::STATUS_CANCELLED)->count());
+    }
+
+    public function test_an_items_own_owner_and_two_day_due_win(): void
+    {
+        $meta = $this->item('Meta ad account');
+        $adsPerson = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $this->actingAs($this->admin)->put(route('client-setup.items.update', $meta), [
+            'group' => $meta->group, 'label' => $meta->label, 'hint' => $meta->hint, 'owner_id' => $adsPerson->id, 'due_days' => 2, 'needs_link' => 1,
         ])->assertRedirect();
-        $this->put(route('client-setup.update', [$this->client, $this->item('YouTube channel')]), ['status' => 'not_needed'])->assertRedirect();
 
-        $rows = ClientSetup::for($this->client);
-        $row = $rows->first(fn ($r) => $r['item']->is($gbp));
-        $this->assertSame(ClientSetupCheck::DONE, $row['status']);
-        $this->assertSame('Verified on 2 Dec', $row['note']);
-        $this->assertSame(['done' => 1, 'total' => 10, 'missing' => 9], ClientSetup::progress($rows));
+        $this->makeDm();
+        $todo = $this->setupTodos()->where('setup_item_id', $meta->id)->first();
+        $this->assertSame($adsPerson->id, $todo->user_id);
+        $this->assertSame('2026-12-03', $todo->due_on->toDateString());
 
-        // Back to missing, keeping a note.
-        $this->put(route('client-setup.update', [$this->client, $gbp]), ['status' => 'missing', 'note' => 'Asked the client'])->assertRedirect();
-        $row = ClientSetup::for($this->client)->first(fn ($r) => $r['item']->is($gbp));
-        $this->assertSame(ClientSetup::MISSING, $row['status']);
-        $this->assertSame('Asked the client', $row['note']);
+        // Never more than 2 days.
+        $this->put(route('client-setup.items.update', $meta), ['group' => $meta->group, 'label' => $meta->label, 'due_days' => 5])->assertSessionHasErrors('due_days');
     }
 
-    public function test_automatic_items_follow_the_portals_own_records(): void
+    public function test_the_checklist_and_the_to_do_finish_each_other(): void
     {
+        $this->makeDm();
+        $gbp = $this->item('Google Business Profile');
+
+        // A link is the proof for Google Business Profile.
+        $this->put(route('client-setup.update', [$this->client, $gbp]), ['status' => 'done'])->assertSessionHasErrors('link');
+        $this->put(route('client-setup.update', [$this->client, $gbp]), ['status' => 'done', 'link' => 'https://business.google.com/janet'])->assertRedirect();
+        $this->assertSame(Todo::STATUS_COMPLETED, $this->setupTodos()->where('setup_item_id', $gbp->id)->value('status'));
+
+        // Finishing the To-do ticks the checklist.
+        $agreement = $this->item('Signed agreement');
+        $todo = $this->setupTodos()->where('setup_item_id', $agreement->id)->first();
+        $todo->moveTo(Todo::STATUS_COMPLETED, $this->manager);
+        $row = ClientSetup::for($this->client)->first(fn ($r) => $r['item']->is($agreement));
+        $this->assertSame(ClientSetupCheck::DONE, $row['status']);
+        $this->assertSame('Sanjai Kumar', $row['by']);
+
+        // Not needed closes it too.
+        $yt = $this->item('YouTube channel');
+        $this->put(route('client-setup.update', [$this->client, $yt]), ['status' => 'not_needed'])->assertRedirect();
+        $this->assertSame(Todo::STATUS_CANCELLED, $this->setupTodos()->where('setup_item_id', $yt->id)->value('status'));
+        $this->assertSame(['done' => 2, 'total' => 10, 'missing' => 8], ClientSetup::progress(ClientSetup::for($this->client)));
+    }
+
+    public function test_automatic_items_close_their_to_do_when_the_portal_sees_them(): void
+    {
+        $this->makeDm();
         $creds = $this->item('Logins saved in Credentials');
-        $this->actingAs($this->admin)->put(route('client-setup.update', [$this->client, $creds]), ['status' => 'done'])->assertStatus(422);
+        $this->put(route('client-setup.update', [$this->client, $creds]), ['status' => 'done'])->assertStatus(422);
 
         ClientCredential::create(['client_id' => $this->client->id, 'kind' => ClientCredential::KIND_GOOGLE, 'label' => 'Gmail', 'username' => 'janet@example.com', 'password' => 'x']);
-        $this->client->forceFill(['logo_path' => 'logos/janet.png'])->save();
+        $this->get(route('client-setup.index'))->assertOk();
 
-        $rows = ClientSetup::for($this->client)->keyBy(fn ($r) => $r['item']->label);
-        $this->assertSame(ClientSetupCheck::DONE, $rows['Logins saved in Credentials']['status']);
-        $this->assertSame(ClientSetupCheck::DONE, $rows['Logo and brand kit uploaded']['status']);
-        $this->assertSame(ClientSetup::MISSING, $rows['Instagram connected to the portal']['status']);
+        $this->assertSame(Todo::STATUS_COMPLETED, $this->setupTodos()->where('setup_item_id', $creds->id)->value('status'));
     }
 
-    public function test_the_pages_show_what_is_missing_and_admins_shape_the_list(): void
+    public function test_setup_to_dos_stay_off_the_editing_boards_and_the_pages_show_the_work(): void
     {
-        $this->actingAs($this->admin)->get(route('client-setup.index'))->assertOk()
-            ->assertSee('Mandatory setup')->assertSee('Janet')->assertSee('Meta ad account');
-        $this->get(route('clients.show', $this->client))->assertOk()->assertSee('Mandatory setup')->assertSee('Google Business Profile');
+        $this->makeDm();
+        $this->assertSame(0, Todo::query()->notSetup()->where('kind', Todo::KIND_SETUP)->count());
+        $this->assertSame(11, Todo::query()->where('kind', Todo::KIND_SETUP)->count());
+
+        $this->get(route('client-setup.index'))->assertOk()->assertSee('Janet')->assertSee('Meta ad account')->assertSee('DM clients');
+        $this->get(route('clients.show', $this->client))->assertOk()->assertSee('Mandatory setup')->assertSee('To-do: Sanjai Kumar');
         $this->get(route('dashboard'))->assertOk()->assertSee('1 DM client missing mandatory setup');
+        $this->actingAs($this->manager)->get(route('my.todos'))->assertOk()->assertSee('Janet — Meta ad account')->assertSee('open checklist');
+    }
 
-        $this->post(route('client-setup.items.store'), ['group' => 'Google & Meta', 'label' => 'Google Ads account', 'hint' => 'Billing set up'])->assertRedirect();
-        $this->assertSame(12, ClientSetup::progress(ClientSetup::for($this->client))['total']);
-        $this->post(route('client-setup.items.toggle', $this->item('Google Ads account')))->assertRedirect();
-        $this->assertSame(11, ClientSetup::progress(ClientSetup::for($this->client))['total']);
-
-        $staff = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
-        $this->actingAs($staff)->post(route('client-setup.items.store'), ['group' => 'X', 'label' => 'Y']);
+    public function test_only_admins_change_the_list(): void
+    {
+        $this->actingAs($this->manager)->post(route('client-setup.items.store'), ['group' => 'X', 'label' => 'Y', 'due_days' => 1]);
         $this->assertSame(0, SetupItem::query()->where('label', 'Y')->count());
+
+        $this->makeDm();
+        $this->post(route('client-setup.items.store'), ['group' => 'Google & Meta', 'label' => 'Google Ads account', 'due_days' => 1])->assertRedirect();
+        $this->assertSame(12, $this->setupTodos()->open()->count(), 'A new item reaches every DM client at once.');
+        $this->post(route('client-setup.items.toggle', $this->item('Google Ads account')))->assertRedirect();
+        $this->assertSame(11, $this->setupTodos()->open()->count());
+    }
+
+    public function test_with_no_account_manager_nothing_goes_to_a_shared_admin_it_says_nobody_assigned(): void
+    {
+        $this->client->teamMembers()->detach();
+        $this->makeDm();
+
+        $this->assertSame(0, $this->setupTodos()->count());
+        $this->assertTrue(ClientSetup::for($this->client)->first()['unassigned']);
+        $this->get(route('client-setup.index'))->assertOk()->assertSee('with nobody assigned');
+
+        // An account manager arrives: the To-dos go to them.
+        $this->client->teamMembers()->attach($this->manager->id, ['role' => 'Account manager', 'is_account_manager' => true]);
+        $this->get(route('clients.show', $this->client))->assertOk();
+        $this->assertSame(11, $this->setupTodos()->where('user_id', $this->manager->id)->open()->count());
     }
 }

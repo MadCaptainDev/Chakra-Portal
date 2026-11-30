@@ -161,6 +161,19 @@ class Todo extends Model
 
     public const KIND_DELIVERED = 'delivered';
 
+    /** Mandatory setup for a DM client (Google Business Profile, Meta ad account, ...). */
+    public const KIND_SETUP = 'setup';
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function setupItem(): BelongsTo
+    {
+        return $this->belongsTo(SetupItem::class);
+    }
+
     /** The video a correction belongs to. */
     public function parent(): BelongsTo
     {
@@ -198,6 +211,13 @@ class Todo extends Model
      */
     protected static function booted(): void
     {
+        // A setup To-do finished from the To do list ticks the client's
+        // mandatory-setup checklist too. See App\Support\ClientSetup.
+        static::saved(function (self $todo) {
+            if ($todo->kind === self::KIND_SETUP && $todo->wasChanged('status') && $todo->status === self::STATUS_COMPLETED) {
+                \App\Support\ClientSetup::todoFinished($todo);
+            }
+        });
         static::saved(function (self $todo) {
             if ($todo->content_item_id && $todo->parent_id === null
                 && ($todo->wasRecentlyCreated || $todo->wasChanged(['status', 'posted_at', 'ready_at', 'publish_at', 'user_id', 'content_item_id']))) {
@@ -301,6 +321,12 @@ class Todo extends Model
             ->where(fn (Builder $q) => $q
                 ->whereNull('closed_on')
                 ->orWhere('closed_on', '>=', $day->toDateString()));
+    }
+
+    /** Leaves out mandatory-setup To-dos: they are not videos, so not for the editing and review boards. */
+    public function scopeNotSetup(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->whereNull('kind')->orWhere('kind', '!=', self::KIND_SETUP));
     }
 
     public function scopeOpen(Builder $query): void

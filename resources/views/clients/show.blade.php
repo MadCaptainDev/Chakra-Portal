@@ -56,6 +56,11 @@
         @include('clients._hub')
         @if (\App\Support\ClientSetup::isDm($client))
             @include('clients._setup')
+        @elseif ($client->is_active && auth()->user()->can('clients.edit'))
+            <form method="POST" action="{{ route('client-setup.dm', $client) }}" class="flex items-center gap-3 rounded-2xl border border-dashed border-white/10 px-4 py-3 text-sm text-brand-100/60">@csrf
+                <span class="mr-auto">Not a DM client, so no mandatory setup checklist.</span>
+                <button class="font-semibold text-brand-300 hover:text-white">Make it a DM client</button>
+            </form>
         @endif
 
         {{-- Contact info --}}

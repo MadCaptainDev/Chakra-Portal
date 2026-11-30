@@ -9,9 +9,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** One thing every digital-marketing client must have set up. See App\Support\ClientSetup. */
 class SetupItem extends Model
 {
-    protected $fillable = ['group', 'label', 'hint', 'sort_order', 'active'];
+    protected $fillable = ['group', 'label', 'hint', 'owner_id', 'due_days', 'needs_link', 'sort_order', 'active'];
 
-    protected $casts = ['active' => 'boolean'];
+    protected $casts = ['active' => 'boolean', 'needs_link' => 'boolean', 'due_days' => 'integer'];
+
+    /** Who does it for every client, when set; else each client's account manager. */
+    public function owner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
 
     /** Items the portal checks by itself, from its own records. */
     public const AUTO = ['instagram', 'brand_brief', 'logo', 'credentials'];

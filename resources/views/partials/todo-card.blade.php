@@ -114,6 +114,13 @@
                     @endif
                 </div>
 
+                @if ($todo->kind === \App\Models\Todo::KIND_SETUP && $todo->client_id)
+                    {{-- Mandatory setup for a DM client: done on its checklist (with the link as proof), or here. --}}
+                    <a href="{{ route('clients.show', $todo->client_id) }}#setup"
+                       class="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-400/15 px-3 text-xs font-semibold text-brand-200 ring-1 ring-brand-400/30 hover:bg-brand-400/25 hover:text-white">
+                        Client setup · open checklist →
+                    </a>
+                @endif
                 @if ($todo->notes)
                     <p class="mt-2 text-xs text-brand-100/70 whitespace-pre-line">{{ $todo->notes }}</p>
                 @endif

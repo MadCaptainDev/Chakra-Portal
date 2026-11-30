@@ -15,9 +15,14 @@ use Illuminate\View\View;
 class ClientSetupController extends Controller
 {
     /** Every DM client against every item, the least set up first, and the list itself. */
-    public function index(): View
+    public function index(Request $request): View
     {
+        // Catch what changed elsewhere (a brief submitted, Instagram connected).
+        ClientSetup::syncAll($request->user());
+
         return view('setup.index', [
+            'clients' => Client::query()->where('is_active', true)->orderByDesc('is_dm')->orderBy('name')->get(['id', 'name', 'is_dm', 'client_type']),
+            'staff' => \App\Models\User::query()->where('role', '!=', \App\Models\User::ROLE_CLIENT)->orderBy('name')->get(['id', 'name']),
             'board' => ClientSetup::board(),
             'items' => SetupItem::query()->active()->get(),
             'groups' => SetupItem::query()->active()->get()->groupBy('group'),
@@ -35,6 +40,9 @@ class ClientSetupController extends Controller
         ]);
         // The portal's own items become done when the thing is done, not by a tick.
         abort_if($item->isAuto() && $data['status'] === ClientSetupCheck::DONE, 422, 'This one is checked by the portal itself.');
+        if ($item->needs_link && $data['status'] === ClientSetupCheck::DONE && blank($data['link'] ?? null)) {
+            return back()->withErrors(['link' => $item->label.': add the link (the profile or account) to mark it done.'])->withFragment('setup');
+        }
 
         if ($data['status'] === ClientSetup::MISSING && blank($data['note'] ?? null) && blank($data['link'] ?? null)) {
             ClientSetupCheck::query()->where('client_id', $client->id)->where('setup_item_id', $item->id)->delete();
@@ -51,7 +59,18 @@ class ClientSetupController extends Controller
             );
         }
 
+        ClientSetup::sync($client, $request->user());
+
         return back()->with('status', $item->label.': saved.')->withFragment('setup');
+    }
+
+    /** On or off the DM list. On: every missing item becomes an assigned To-do. Off: they close. */
+    public function toggleDm(Request $request, Client $client): RedirectResponse
+    {
+        $client->forceFill(['is_dm' => ! $client->is_dm])->save();
+        ClientSetup::sync($client, $request->user());
+
+        return back()->with('status', $client->name.($client->is_dm ? ' is a DM client: its setup To-dos are assigned.' : ' is no longer a DM client.'));
     }
 
     // ——— The list (admins) ———
@@ -61,6 +80,7 @@ class ClientSetupController extends Controller
         abort_unless($request->user()->isAdmin(), 403);
         $data = $this->validated($request);
         SetupItem::create($data + ['sort_order' => (int) SetupItem::max('sort_order') + 10, 'active' => true]);
+        ClientSetup::syncAll($request->user());
 
         return back()->with('status', 'Added to every DM client\'s checklist.');
     }
@@ -69,6 +89,7 @@ class ClientSetupController extends Controller
     {
         abort_unless($request->user()->isAdmin(), 403);
         $item->update($this->validated($request));
+        ClientSetup::syncAll($request->user());
 
         return back()->with('status', 'Saved.');
     }
@@ -78,6 +99,7 @@ class ClientSetupController extends Controller
     {
         abort_unless($request->user()->isAdmin(), 403);
         $item->update(['active' => ! $item->active]);
+        ClientSetup::syncAll($request->user());
 
         return back()->with('status', $item->active ? $item->label.' is mandatory again.' : $item->label.' is no longer mandatory.');
     }
@@ -89,6 +111,9 @@ class ClientSetupController extends Controller
             'group' => ['required', 'string', 'max:40'],
             'label' => ['required', 'string', 'max:120'],
             'hint' => ['nullable', 'string', 'max:300'],
-        ]);
+            'owner_id' => ['nullable', 'exists:users,id'],
+            'due_days' => ['required', 'integer', 'in:1,2'],
+            'needs_link' => ['boolean'],
+        ]) + ['needs_link' => $request->boolean('needs_link')];
     }
 }

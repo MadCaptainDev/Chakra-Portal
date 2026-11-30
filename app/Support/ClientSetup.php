@@ -7,14 +7,17 @@ use App\Models\ClientBrief;
 use App\Models\ClientSetupCheck;
 use App\Models\SetupItem;
 use App\Models\SocialAccount;
+use App\Models\Todo;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
  * The mandatory setup for digital-marketing clients: Google Business
  * Profile, Meta ad account, the social accounts, brand and paperwork.
  *
- * A DM client is an active regular client with a content account (the
- * clients whose social media the studio runs). Most items are ticked by a
+ * A DM client is one switched on as DM (clients.is_dm) and active. Every
+ * missing item is a To-do assigned to someone and due in 1-2 days (see
+ * sync()); finishing either the To-do or the tick finishes both. Most items are ticked by a
  * person; a few the portal knows itself (Instagram connected, brief
  * submitted, logo uploaded, logins saved) and are never ticked by hand --
  * they become done when the thing is done. Any item can be "not needed".
@@ -26,12 +29,12 @@ class ClientSetup
     /** @return Collection<int, Client> */
     public static function dmClients(): Collection
     {
-        return Client::query()->regular()->where('is_active', true)->whereHas('contentAccounts')->orderBy('name')->get();
+        return Client::query()->where('is_dm', true)->where('is_active', true)->orderBy('name')->get();
     }
 
     public static function isDm(Client $client): bool
     {
-        return ! $client->isOccasion() && $client->is_active && $client->contentAccounts()->exists();
+        return (bool) $client->is_dm && (bool) $client->is_active;
     }
 
     /**
@@ -43,9 +46,11 @@ class ClientSetup
     {
         $items ??= SetupItem::query()->active()->get();
         $checks = ClientSetupCheck::query()->where('client_id', $client->id)->with('checkedBy:id,name')->get()->keyBy('setup_item_id');
+        $todos = Todo::query()->where('kind', Todo::KIND_SETUP)->where('client_id', $client->id)->open()->with('user:id,name')->get()->keyBy('setup_item_id');
         $auto = self::autoState($client);
+        $manager = $client->teamMembers()->wherePivot('is_account_manager', true)->exists();
 
-        return $items->map(function (SetupItem $item) use ($checks, $auto) {
+        return $items->map(function (SetupItem $item) use ($checks, $auto, $todos, $manager) {
             $check = $checks->get($item->id);
             $status = match (true) {
                 $check?->status === ClientSetupCheck::NOT_NEEDED => ClientSetupCheck::NOT_NEEDED,
@@ -62,6 +67,8 @@ class ClientSetup
                 'link' => $check?->link,
                 'by' => $check?->checkedBy?->name,
                 'at' => $check?->checked_at,
+                'todo' => $todos->get($item->id),
+                'unassigned' => $status === self::MISSING && ! $item->owner_id && ! $manager && ! $todos->has($item->id),
             ];
         });
     }
@@ -98,6 +105,112 @@ class ClientSetup
     public static function incompleteCount(): int
     {
         return self::board()->filter(fn (array $r) => $r['progress']['missing'] > 0)->count();
+    }
+
+
+    // ——— The work: every missing item is a To-do for someone ———
+
+    /** Set while this class moves To-dos itself, so the Todo hook does not echo back. */
+    private static bool $syncing = false;
+
+    /**
+     * Who does this item for this client: the item's own owner, else the
+     * client's account manager. Nobody else: work handed to a shared admin
+     * login is not assigned, so the item shows "Nobody assigned" instead.
+     */
+    public static function ownerFor(Client $client, SetupItem $item): ?User
+    {
+        return ($item->owner_id ? User::query()->find($item->owner_id) : null)
+            ?? $client->teamMembers()->wherePivot('is_account_manager', true)->first();
+    }
+
+    /**
+     * The To-dos match the checklist: one open To-do per missing item of a
+     * DM client, assigned and due in 1-2 days; a done, not-needed or
+     * retired item, or a client no longer DM, has none open.
+     */
+    public static function sync(Client $client, ?User $by = null): void
+    {
+        $open = Todo::query()->where('kind', Todo::KIND_SETUP)->where('client_id', $client->id)->open()->get()->keyBy('setup_item_id');
+
+        self::$syncing = true;
+        try {
+            if (! self::isDm($client)) {
+                $open->each(fn (Todo $t) => $t->moveTo(Todo::STATUS_CANCELLED, $by, 'No longer a DM client.'));
+
+                return;
+            }
+
+            $rows = self::for($client);
+            foreach ($rows as $r) {
+                $item = $r['item'];
+                $todo = $open->pull($item->id);
+                if ($r['status'] === self::MISSING) {
+                    if (! $todo) {
+                        self::createTodo($client, $item, $by);
+                    }
+                } elseif ($todo) {
+                    $todo->moveTo($r['status'] === ClientSetupCheck::DONE ? Todo::STATUS_COMPLETED : Todo::STATUS_CANCELLED, $by,
+                        $r['status'] === ClientSetupCheck::DONE ? 'Done on the checklist.' : 'Marked not needed.');
+                }
+            }
+            // Items taken off the list.
+            $open->each(fn (Todo $t) => $t->moveTo(Todo::STATUS_CANCELLED, $by, 'No longer on the mandatory list.'));
+        } finally {
+            self::$syncing = false;
+        }
+    }
+
+    /** Every client that is DM or still has setup To-dos open. */
+    public static function syncAll(?User $by = null): void
+    {
+        $ids = Client::query()->where('is_dm', true)->pluck('id')
+            ->merge(Todo::query()->where('kind', Todo::KIND_SETUP)->open()->whereNotNull('client_id')->pluck('client_id'))
+            ->unique();
+        Client::query()->whereIn('id', $ids)->get()->each(fn (Client $c) => self::sync($c, $by));
+    }
+
+    /** A setup To-do finished from the To do list: the item is done (the portal's own items follow their records). */
+    public static function todoFinished(Todo $todo): void
+    {
+        if (self::$syncing || ! $todo->client_id || ! $todo->setup_item_id) {
+            return;
+        }
+        $item = SetupItem::query()->find($todo->setup_item_id);
+        if (! $item || $item->isAuto()) {
+            return;
+        }
+        ClientSetupCheck::query()->updateOrCreate(
+            ['client_id' => $todo->client_id, 'setup_item_id' => $item->id],
+            ['status' => ClientSetupCheck::DONE, 'checked_by_id' => $todo->user_id, 'checked_at' => now()]
+                + (filled($todo->post_url) ? ['link' => $todo->post_url] : [])
+                // Proof still owed: visible on the checklist until someone adds it.
+                + ($item->needs_link && blank($todo->post_url) ? ['note' => 'Done from the To do list. Link not added yet.'] : []),
+        );
+    }
+
+    private static function createTodo(Client $client, SetupItem $item, ?User $by): ?Todo
+    {
+        $owner = self::ownerFor($client, $item);
+        if (! $owner) {
+            return null;
+        }
+        $todo = new Todo;
+        $todo->forceFill([
+            'user_id' => $owner->id,
+            'assigned_by_id' => $by?->id,
+            'title' => ($client->display_name ?: $client->name).' — '.$item->label,
+            'notes' => trim(($item->hint ? 'Done means: '.$item->hint."\n" : '')
+                .($item->needs_link ? 'Tick it on the client\'s checklist with the link (the profile or account) as proof.' : 'Tick it here or on the client\'s checklist.')),
+            'kind' => Todo::KIND_SETUP,
+            'client_id' => $client->id,
+            'setup_item_id' => $item->id,
+            'starts_on' => today()->toDateString(),
+            'due_on' => today()->addDays(max(1, min(2, (int) ($item->due_days ?: 1))))->toDateString(),
+            'status' => Todo::STATUS_WAITING,
+        ])->save();
+
+        return $todo;
     }
 
     /** @return array<string, bool> what the portal can tell by itself */

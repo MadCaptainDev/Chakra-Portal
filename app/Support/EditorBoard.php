@@ -28,6 +28,11 @@ class EditorBoard
 
     private function scoped($query, string $column = 'user_id')
     {
+        // Setup To-dos (Google Business Profile, ...) are not editing work.
+        if ($column === 'user_id' && $query->getModel() instanceof \App\Models\Todo) {
+            $query->notSetup();
+        }
+
         return $this->only === null ? $query : $query->whereIn($column, $this->only);
     }
 
