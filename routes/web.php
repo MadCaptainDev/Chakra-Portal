@@ -843,6 +843,14 @@ Route::middleware(['auth', 'module:clients,view'])->scopeBindings()->group(funct
     Route::post('clients', [ClientController::class, 'store'])
         ->middleware('module:clients,create')->name('clients.store');
 
+    // Mandatory setup for every DM client (Google Business Profile, Meta ad account, ...).
+    Route::get('client-setup', [\App\Http\Controllers\ClientSetupController::class, 'index'])->name('client-setup.index');
+    Route::put('client-setup/{client}/{item}', [\App\Http\Controllers\ClientSetupController::class, 'update'])
+        ->middleware('module:clients,edit')->withoutScopedBindings()->name('client-setup.update');
+    Route::post('client-setup/items', [\App\Http\Controllers\ClientSetupController::class, 'storeItem'])->name('client-setup.items.store');
+    Route::put('client-setup/items/{item}', [\App\Http\Controllers\ClientSetupController::class, 'updateItem'])->name('client-setup.items.update');
+    Route::post('client-setup/items/{item}/toggle', [\App\Http\Controllers\ClientSetupController::class, 'toggleItem'])->name('client-setup.items.toggle');
+
     Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
 
     Route::get('clients/{client}/edit', [ClientController::class, 'edit'])

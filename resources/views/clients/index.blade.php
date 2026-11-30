@@ -3,6 +3,7 @@
         <x-page-header title="Clients" eyebrow="Clients"
                        subtitle="Studios, brands, and the briefs attached to them.">
             <x-slot name="actions">
+                <x-btn :href="route('client-setup.index')" variant="secondary" icon="check">Mandatory setup</x-btn>
                 <x-btn :href="route('clients.create')" icon="plus">Add client</x-btn>
             </x-slot>
         </x-page-header>

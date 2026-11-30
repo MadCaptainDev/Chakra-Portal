@@ -54,6 +54,9 @@
 
         <div x-show="tab === 'overview'" x-cloak class="space-y-6">
         @include('clients._hub')
+        @if (\App\Support\ClientSetup::isDm($client))
+            @include('clients._setup')
+        @endif
 
         {{-- Contact info --}}
         <x-card class="p-4 sm:p-6 border border-white/10">

@@ -176,6 +176,7 @@ class DashboardController extends Controller
                 ->map(fn (array $row) => $row['client']->name)
                 ->implode(' and '),
             'missingContentCount' => $missingContentCount,
+            'setupIncomplete' => \App\Support\ClientSetup::incompleteCount(),
             'pendingReviews' => $pendingReviews,
             'behindCount' => $teamBehind->count(),
             'behindNames' => $teamBehind->take(2)
@@ -510,6 +511,19 @@ class DashboardController extends Controller
          * gap between "shot it" and "it's trackable". See Shoot::
          * scopeNeedsContentAdded().
          */
+        // DM clients missing mandatory setup (Google Business Profile, Meta ad
+        // account, ...) -- see App\Support\ClientSetup.
+        if (($ctx['setupIncomplete'] ?? 0) > 0) {
+            $items[] = [
+                'tone' => 'amber',
+                'domain' => 'Clients',
+                'title' => $ctx['setupIncomplete'].' DM '.Str::plural('client', $ctx['setupIncomplete']).' missing mandatory setup',
+                'detail' => 'Google Business Profile, Meta ad account, social accounts, brand and paperwork.',
+                'href' => route('client-setup.index'),
+                'cta' => 'Review',
+            ];
+        }
+
         if (($ctx['missingContentCount'] ?? 0) > 0) {
             $items[] = [
                 'tone' => 'amber',
