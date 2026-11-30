@@ -342,6 +342,17 @@ class User extends Authenticatable
                 && ($granted->ability === $ability || $granted->ability === Permission::ABILITY_MANAGE));
     }
 
+    /**
+     * May this person see money: what clients are billed, have paid and owe?
+     * Admins, and the accountant -- whoever is given Invoices on their
+     * permissions (the Accountant preset there ticks it). Nobody else, even
+     * with the Clients module: keeping records tidy is not seeing the money.
+     */
+    public function canSeeMoney(): bool
+    {
+        return $this->isAdmin() || $this->hasPermission('invoices', 'view');
+    }
+
     /** Does this user have any foothold in the module at all? */
     public function allows(string $module): bool
     {

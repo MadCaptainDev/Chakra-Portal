@@ -43,7 +43,7 @@
                 'brief' => ['label' => 'Brand Brief', 'count' => $client->brief?->exists
                     ? $client->brief->requiredAnswered().'/'.$client->brief->requiredTotal()
                     : null],
-                'money' => ['label' => auth()->user()->isAdmin() ? 'Money & hours' : 'Hours'],
+                'money' => ['label' => auth()->user()->canSeeMoney() ? 'Money & hours' : 'Hours'],
                 'social' => ['label' => 'Social', 'count' => $client->socialAccounts
                     ->where('status', App\Models\SocialAccount::STATUS_CONNECTED)->count() ?: null],
                 'access' => auth()->user()->can('clients.credentials') || auth()->user()->can('clients.manage')
@@ -261,7 +261,8 @@
             </div>
         </div>
 
-        {{-- Invoice history --}}
+        {{-- Invoice history: admins and the accountant only (User::canSeeMoney) --}}
+        @if (auth()->user()->canSeeMoney())
         <div>
             <h3 class="font-semibold text-white mb-3">Invoice History</h3>
             @if ($invoices->isEmpty())
@@ -312,6 +313,7 @@
                 </x-card>
             @endif
         </div>
+        @endif
 
         </div>
 

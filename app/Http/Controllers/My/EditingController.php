@@ -144,7 +144,7 @@ class EditingController extends Controller
             default => $this->authorise($todo, $user),
         };
         $data = $request->validate([
-            'action' => ['required', 'in:start,done,reopen,ready,schedule,unschedule,post,deliver,unpost,kind,hold,next,today,remove,reassign,youtube,unyoutube'],
+            'action' => ['required', 'in:start,done,reopen,ready,schedule,unschedule,post,deliver,unpost,kind,hold,next,today,remove,reassign,youtube,unyoutube,youtube_skip,youtube_unskip'],
             'user_id' => ['required_if:action,reassign', 'nullable', 'integer'],
             'kind' => ['nullable', 'in:'.implode(',', array_keys(Todo::KINDS))],
             'post_url' => ['nullable', 'url', 'max:500'],
@@ -206,6 +206,30 @@ class EditingController extends Controller
             TodoUpdate::record($todo, $user, TodoUpdate::UNPOSTED, ['note' => 'YouTube Short mark undone']);
 
             return response()->json(['youtube' => null]);
+        }
+
+        // Not posting the Short is allowed, but only with a reason (kept with who and when).
+        if ($data['action'] === 'youtube_skip') {
+            if ($todo->parent_id || ! $todo->posted_at || $todo->kind === Todo::KIND_DELIVERED || $todo->youtube_posted_at) {
+                return response()->json(['message' => 'Only a reel on Instagram whose Short is not up yet can be skipped.'], 422);
+            }
+            if (mb_strlen(trim((string) ($data['note'] ?? ''))) < 5) {
+                return response()->json(['message' => 'Say why it is not going on YouTube.'], 422);
+            }
+            $todo->forceFill(['youtube_skip_reason' => trim($data['note']), 'youtube_skipped_at' => now(), 'youtube_skipped_by_id' => $user->id])->save();
+            TodoUpdate::record($todo, $user, TodoUpdate::POSTED, ['note' => 'YouTube Short not posted: '.trim($data['note'])]);
+
+            return response()->json(['skipped' => ['reason' => $todo->youtube_skip_reason, 'by' => $user->name]]);
+        }
+        if ($data['action'] === 'youtube_unskip') {
+            $mine = $todo->youtube_skipped_by_id === $user->id && $todo->youtube_skipped_at?->gt(now()->subHour());
+            if (! $mine && ! $user->isAdmin()) {
+                return response()->json(['message' => 'Only an admin can undo this now.'], 403);
+            }
+            $todo->forceFill(['youtube_skip_reason' => null, 'youtube_skipped_at' => null, 'youtube_skipped_by_id' => null])->save();
+            TodoUpdate::record($todo, $user, TodoUpdate::UNPOSTED, ['note' => 'YouTube Short back on the to-post list']);
+
+            return response()->json(['skipped' => null]);
         }
 
         if ($data['action'] === 'reassign') {
@@ -402,7 +426,7 @@ class EditingController extends Controller
      * video posted or delivered (or undo that), and say what kind of post it
      * was. Scheduling is the editor's: they set it up and say when it goes live. Starting, holding, finishing and removing stay the editor's.
      */
-    private const ANYONE = ['post', 'deliver', 'unpost', 'kind', 'youtube', 'unyoutube'];
+    private const ANYONE = ['post', 'deliver', 'unpost', 'kind', 'youtube', 'unyoutube', 'youtube_skip', 'youtube_unskip'];
 
     private function authorise(Todo $todo, User $user): void
     {

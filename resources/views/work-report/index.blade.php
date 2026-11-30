@@ -186,10 +186,21 @@
                                 <span class="text-emerald-300">✓ {{ $s['on_time'] }}</span>
                                 @if ($s['late']) · <span class="text-amber-300">late {{ $s['late'] }}</span>@endif
                                 @if ($s['missing']) · <span class="font-bold text-red-300">missing {{ $s['missing'] }}</span>@endif
+                                @if ($s['skipped'] ?? 0) · <span class="text-brand-100/70">skipped {{ $s['skipped'] }}</span>@endif
                             </span>
                         </div>
                     @endforeach
                 </div>
+            @endif
+            @php $skippedShorts = \App\Support\YoutubeShorts::skipped($r->from->copy()->startOfDay())->filter(fn ($t) => $t->youtube_skipped_at->lte($r->to->copy()->endOfDay())); @endphp
+            @if ($skippedShorts->isNotEmpty())
+                <p class="mt-4 text-[11px] font-semibold uppercase tracking-wider text-brand-100/45">Not posted, with a reason</p>
+                <ul class="mt-1 divide-y divide-white/5 text-sm">
+                    @foreach ($skippedShorts as $t)
+                        <li class="py-2"><span class="text-white">{{ $t->title }}</span> <span class="text-brand-100/55">· {{ $t->venture }}</span>
+                            <p class="text-xs text-brand-100/70">“{{ $t->youtube_skip_reason }}” — {{ $t->youtubeSkippedBy?->name ?? 'someone' }}, {{ $t->youtube_skipped_at->format('j M') }}</p></li>
+                    @endforeach
+                </ul>
             @endif
         </x-card>
 

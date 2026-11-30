@@ -227,4 +227,29 @@ class ClientSetupTest extends TestCase
         $this->get(route('clients.index', ['status' => 'dm']))->assertOk()
             ->assertSee('Janet')->assertDontSee('Amudham Cafe');
     }
+
+    public function test_money_is_for_admins_and_the_accountant_only(): void
+    {
+        $staff = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'name' => 'Records keeper']);
+        $staff->syncPermissions(['clients' => ['view']]);
+        $this->assertFalse($staff->fresh()->canSeeMoney());
+        $this->actingAs($staff->fresh())->get(route('clients.show', $this->client))->assertOk()
+            ->assertDontSee('Invoice History')->assertDontSee('Money &amp; hours', false);
+
+        $accountant = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'name' => 'Accountant']);
+        $accountant->syncPermissions(['clients' => ['view'], 'invoices' => ['view']]);
+        $this->assertTrue($accountant->fresh()->canSeeMoney());
+        $this->actingAs($accountant->fresh())->get(route('clients.show', $this->client))->assertOk()->assertSee('Invoice History');
+
+        $this->actingAs($this->admin)->get(route('users.edit', $staff))->assertOk()->assertSee('Tick accountant access');
+    }
+
+    public function test_clients_with_no_account_manager_are_flagged_and_listed(): void
+    {
+        Client::factory()->create(['name' => 'Amudham Cafe', 'is_active' => true, 'client_type' => Client::CLIENT_TYPE_REGULAR]);
+
+        $this->actingAs($this->admin)->get(route('clients.index', ['status' => 'unassigned']))->assertOk()
+            ->assertSee('Amudham Cafe')->assertSee('No account manager')->assertDontSee('>Janet<', false);
+        $this->get(route('dashboard'))->assertOk()->assertSee('1 active client with no account manager');
+    }
 }

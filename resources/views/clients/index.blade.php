@@ -18,6 +18,7 @@
             @foreach ([
                 'active' => ['label' => 'Active', 'count' => $activeCount],
                 'dm' => ['label' => 'DM', 'count' => $dmCount],
+                'unassigned' => ['label' => 'No manager', 'count' => $unassignedCount],
                 'inactive' => ['label' => 'Inactive', 'count' => $inactiveCount],
                 'all' => ['label' => 'All', 'count' => $activeCount + $inactiveCount],
             ] as $key => $tab)
@@ -77,6 +78,9 @@
                             @unless ($client->is_active)
                                 <span class="rounded-md bg-white/10 px-2 py-1 text-brand-100/70">Inactive</span>
                             @endunless
+                            @if ($client->is_active && ! $manager)
+                                <a href="{{ route('clients.show', $client) }}#team" class="rounded-md bg-red-500/10 px-2 py-1 text-red-200 ring-1 ring-red-400/25">No account manager</a>
+                            @endif
                             @if ($s)
                                 <a href="{{ route('clients.show', $client) }}#setup" title="Mandatory setup: {{ $s['done'] }} of {{ $s['total'] }} done{{ $s['late'] ? ', '.$s['late'].' late' : '' }}"
                                    class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 ring-1 transition {{ $s['late'] ? 'bg-red-500/10 text-red-200 ring-red-400/25' : ($s['missing'] ? 'bg-amber-400/10 text-amber-200 ring-amber-400/20' : 'bg-emerald-400/10 text-emerald-200 ring-emerald-400/20') }}">

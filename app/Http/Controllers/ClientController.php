@@ -24,7 +24,7 @@ class ClientController extends Controller
         // Active by default -- a client list a person opens to find who to
         // call should not be half churned-out names. "inactive" and "all"
         // are one tap away, not a query string somebody has to know exists.
-        $status = in_array($request->query('status'), ['active', 'dm', 'inactive', 'all'], true)
+        $status = in_array($request->query('status'), ['active', 'dm', 'unassigned', 'inactive', 'all'], true)
             ? $request->query('status')
             : 'active';
 
@@ -33,6 +33,7 @@ class ClientController extends Controller
         $clients = Client::with(['brief.answers', 'teamMembers:id,name'])
             ->when($status === 'active', fn ($q) => $q->active())
             ->when($status === 'dm', fn ($q) => $q->active()->where('is_dm', true))
+            ->when($status === 'unassigned', fn ($q) => $q->active()->whereDoesntHave('teamMembers', fn ($t) => $t->where('client_team_members.is_account_manager', true)))
             ->when($status === 'inactive', fn ($q) => $q->inactive())
             ->orderBy('name')
             ->paginate(20)
@@ -53,6 +54,7 @@ class ClientController extends Controller
             'clients' => $clients,
             'setup' => $setup,
             'dmCount' => Client::active()->where('is_dm', true)->count(),
+            'unassignedCount' => Client::active()->whereDoesntHave('teamMembers', fn ($t) => $t->where('client_team_members.is_account_manager', true))->count(),
             'status' => $status,
             'activeCount' => Client::active()->count(),
             'inactiveCount' => Client::inactive()->count(),
@@ -109,13 +111,13 @@ class ClientController extends Controller
         $client->load('brief.answers');
 
         /*
-         * The money block is admin-only, even though the screen is not any
+         * The money block is for admins and the accountant only, even though the screen is not any
          * more. Someone given the Clients module to keep records and logins
          * tidy has not thereby been handed what every client has paid and
          * owes. Withheld here rather than hidden in the view, so the rows are
          * never loaded for a request that may not see them.
          */
-        $invoices = $request->user()->isAdmin()
+        $invoices = $request->user()->canSeeMoney()
             ? $client->invoices()->with('payments')->latest('invoice_date')->get()
             : collect();
 
@@ -166,7 +168,7 @@ class ClientController extends Controller
             : collect();
 
         // The Overview: reels, this month, the works, shoots and money owed.
-        $hub = ClientHub::for($client, $request->user()->isAdmin());
+        $hub = ClientHub::for($client, $request->user()->canSeeMoney());
 
         return view('clients.show', compact(
             'client', 'invoices', 'timesheet', 'ventureLabel', 'login', 'credentials',

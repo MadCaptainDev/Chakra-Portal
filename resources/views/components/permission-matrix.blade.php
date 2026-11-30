@@ -63,6 +63,17 @@
         </ul>
     </div>
 
+    {{-- The accountant: money access without being an admin. Ticks Finance
+         (view, create, edit, approve; never delete or salaries) -- see
+         User::canSeeMoney(), which is what shows money on client screens. --}}
+    <div x-show="!admin" class="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
+        <span class="min-w-0 flex-1 text-xs text-brand-100/70"><span class="font-semibold text-white">Accountant?</span> Invoices, quotations, expenses and client advances: see and work on the money, nothing else.</span>
+        <button type="button" class="h-10 rounded-xl bg-brand-400/15 px-4 text-sm font-semibold text-brand-200 ring-1 ring-brand-400/30 hover:bg-brand-400/25"
+                @click="$root.querySelectorAll('input[data-group=Finance]').forEach((i) => { if (['view', 'create', 'edit', 'approve'].includes(i.value) && i.dataset.module !== 'salaries') i.checked = true })">
+            Tick accountant access
+        </button>
+    </div>
+
     <div class="mt-3 rounded-xl ring-1 ring-white/10 overflow-hidden" :class="admin && 'opacity-50'">
         {{-- Greyed out rather than hidden: hiding it would suggest the account
              has no access, when in fact it has all of it. --}}
@@ -88,6 +99,7 @@
                                    :class="admin && 'pointer-events-none'">
                                 <input type="checkbox"
                                        name="permissions[{{ $module }}][]"
+                                       data-group="{{ $config['group'] }}" data-module="{{ $module }}"
                                        value="{{ $ability }}"
                                        @checked(in_array($ability, $moduleGranted, true))
                                        :disabled="admin"

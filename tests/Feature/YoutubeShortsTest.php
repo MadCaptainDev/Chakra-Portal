@@ -103,4 +103,34 @@ public function test_reels_posted_before_the_mark_existed_are_never_missing(): v
         $this->assertCount(0, YoutubeShorts::due());
         $this->assertNull(YoutubeShorts::summary());
     }
+
+    public function test_not_posting_a_short_needs_a_reason_and_is_shown_not_hidden(): void
+    {
+        $reel = $this->posted('Janet - Doctor Intro', '2026-11-30 18:00');
+        $this->posted('Still missing', '2026-11-30 18:00');
+
+        $this->actingAs($this->gokul)->postJson(route('my.editing.act', $reel), ['action' => 'youtube_skip'])->assertStatus(422);
+        $this->actingAs($this->gokul)->postJson(route('my.editing.act', $reel), ['action' => 'youtube_skip', 'note' => 'Client asked us not to post it on YouTube'])
+            ->assertOk()->assertJsonPath('skipped.by', 'Gokul');
+
+        $reel->refresh();
+        $this->assertSame('Client asked us not to post it on YouTube', $reel->youtube_skip_reason);
+        $this->assertSame(['Still missing'], YoutubeShorts::due()->pluck('title')->all(), 'A skipped one is off the to-post list.');
+
+        $row = WorkReport::for('week', '2026-12-02')->shorts()->first();
+        $this->assertSame(1, $row['missing']);
+        $this->assertSame(1, $row['skipped']);
+        $this->actingAs($this->admin)->get(route('work-report', ['period' => 'week']))->assertOk()
+            ->assertSee('Not posted, with a reason')->assertSee('Client asked us not to post it on YouTube');
+
+        Notification::fake();
+        $this->assertTrue(SendShortsSummaryDaily::send());
+        Notification::assertSentTo($this->admin, VentureUpdate::class, fn (VentureUpdate $n) => str_contains($n->body, 'Not posted, with a reason') && str_contains($n->body, 'Client asked us'));
+
+        // Undo: the same person within the hour, else an admin.
+        Carbon::setTestNow(now()->addHours(2));
+        $this->actingAs($this->gokul)->postJson(route('my.editing.act', $reel), ['action' => 'youtube_unskip'])->assertForbidden();
+        $this->actingAs($this->admin)->postJson(route('my.editing.act', $reel), ['action' => 'youtube_unskip'])->assertOk();
+        $this->assertNull($reel->fresh()->youtube_skipped_at);
+    }
 }

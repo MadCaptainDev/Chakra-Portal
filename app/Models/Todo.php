@@ -120,6 +120,7 @@ class Todo extends Model
         'reviewed_at' => 'datetime',
         'posted_at' => 'datetime',
         'youtube_posted_at' => 'datetime',
+        'youtube_skipped_at' => 'datetime',
         'ready_at' => 'datetime',
         'publish_at' => 'datetime',
         'scheduled_at' => 'datetime',
@@ -182,6 +183,11 @@ class Todo extends Model
 
     /** Corrections to this video, oldest first. */
     /** Who marked the reel's YouTube Short posted. */
+    public function youtubeSkippedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'youtube_skipped_by_id');
+    }
+
     public function youtubePostedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'youtube_posted_by_id');

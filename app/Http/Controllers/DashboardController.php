@@ -177,6 +177,9 @@ class DashboardController extends Controller
                 ->implode(' and '),
             'missingContentCount' => $missingContentCount,
             'setupIncomplete' => \App\Support\ClientSetup::incompleteCount(),
+            // Every active client needs someone running it.
+            'noManager' => \App\Models\Client::query()->active()
+                ->whereDoesntHave('teamMembers', fn ($q) => $q->where('client_team_members.is_account_manager', true))->count(),
             'pendingReviews' => $pendingReviews,
             'behindCount' => $teamBehind->count(),
             'behindNames' => $teamBehind->take(2)
@@ -513,6 +516,17 @@ class DashboardController extends Controller
          */
         // DM clients missing mandatory setup (Google Business Profile, Meta ad
         // account, ...) -- see App\Support\ClientSetup.
+        if (($ctx['noManager'] ?? 0) > 0) {
+            $items[] = [
+                'tone' => 'red',
+                'domain' => 'Clients',
+                'title' => $ctx['noManager'].' active '.Str::plural('client', $ctx['noManager']).' with no account manager',
+                'detail' => 'Nobody is assigned to run them, so their To-dos have no owner.',
+                'href' => route('clients.index', ['status' => 'unassigned']),
+                'cta' => 'Assign',
+            ];
+        }
+
         if (($ctx['setupIncomplete'] ?? 0) > 0) {
             $items[] = [
                 'tone' => 'amber',
