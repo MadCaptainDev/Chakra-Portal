@@ -101,6 +101,33 @@ class ClientSetup
             ->values();
     }
 
+    /** Each DM client's account manager, keyed by client id. */
+    public static function managers(Collection $clients): Collection
+    {
+        return $clients->mapWithKeys(fn (Client $c) => [$c->id => $c->teamMembers()->wherePivot('is_account_manager', true)->first()]);
+    }
+
+    /**
+     * Open setup To-dos, per person: who owes what, the late ones first.
+     *
+     * @return Collection<int, array{user: ?User, todos: Collection, overdue: int, today: int}>
+     */
+    public static function byPerson(): Collection
+    {
+        return Todo::query()->where('kind', Todo::KIND_SETUP)->open()->whereNotNull('client_id')
+            ->with(['user:id,name,avatar_path', 'client:id,name,display_name', 'setupItem:id,label'])
+            ->orderBy('due_on')->get()
+            ->groupBy('user_id')
+            ->map(fn (Collection $todos) => [
+                'user' => $todos->first()->user,
+                'todos' => $todos,
+                'overdue' => $todos->filter(fn (Todo $t) => $t->due_on && $t->due_on->lt(today()))->count(),
+                'today' => $todos->filter(fn (Todo $t) => $t->due_on && $t->due_on->isToday())->count(),
+            ])
+            ->sortByDesc(fn ($p) => [$p['overdue'], $p['todos']->count()])
+            ->values();
+    }
+
     /** DM clients with at least one mandatory item still missing. */
     public static function incompleteCount(): int
     {
@@ -148,6 +175,9 @@ class ClientSetup
                 if ($r['status'] === self::MISSING) {
                     if (! $todo) {
                         self::createTodo($client, $item, $by);
+                    } elseif (($owner = self::ownerFor($client, $item)) && $todo->user_id !== $owner->id) {
+                        // A new account manager or item owner takes over what is still open.
+                        $todo->forceFill(['user_id' => $owner->id, 'assigned_by_id' => $by?->id ?? $todo->assigned_by_id])->save();
                     }
                 } elseif ($todo) {
                     $todo->moveTo($r['status'] === ClientSetupCheck::DONE ? Todo::STATUS_COMPLETED : Todo::STATUS_CANCELLED, $by,

@@ -20,10 +20,14 @@ class ClientSetupController extends Controller
         // Catch what changed elsewhere (a brief submitted, Instagram connected).
         ClientSetup::syncAll($request->user());
 
+        $board = ClientSetup::board();
+
         return view('setup.index', [
+            'managers' => ClientSetup::managers($board->pluck('client')),
+            'people' => ClientSetup::byPerson(),
             'clients' => Client::query()->where('is_active', true)->orderByDesc('is_dm')->orderBy('name')->get(['id', 'name', 'is_dm', 'client_type']),
             'staff' => \App\Models\User::query()->where('role', '!=', \App\Models\User::ROLE_CLIENT)->orderBy('name')->get(['id', 'name']),
-            'board' => ClientSetup::board(),
+            'board' => $board,
             'items' => SetupItem::query()->active()->get(),
             'groups' => SetupItem::query()->active()->get()->groupBy('group'),
             'retired' => SetupItem::query()->where('active', false)->orderBy('label')->get(),
@@ -71,6 +75,27 @@ class ClientSetupController extends Controller
         ClientSetup::sync($client, $request->user());
 
         return back()->with('status', $client->name.($client->is_dm ? ' is a DM client: its setup To-dos are assigned.' : ' is no longer a DM client.'));
+    }
+
+    /**
+     * The client's account manager, set from the setup page: on the team as
+     * the account manager (any other loses the flag), and every open setup
+     * To-do without its own owner goes to them.
+     */
+    public function setManager(Request $request, Client $client): RedirectResponse
+    {
+        $data = $request->validate(['user_id' => ['required', 'integer', 'exists:users,id']]);
+        $user = \App\Models\User::query()->whereIn('role', [\App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_EMPLOYEE])->findOrFail($data['user_id']);
+
+        \Illuminate\Support\Facades\DB::table('client_team_members')->where('client_id', $client->id)->update(['is_account_manager' => false]);
+        $existing = $client->teamMembers()->whereKey($user->id)->first();
+        $client->teamMembers()->syncWithoutDetaching([$user->id => [
+            'role' => $existing?->pivot?->role ?: 'Account manager',
+            'is_account_manager' => true,
+        ]]);
+        ClientSetup::sync($client, $request->user());
+
+        return back()->with('status', $user->name.' is now '.$client->name.'\'s account manager; the open setup To-dos are theirs.');
     }
 
     // ——— The list (admins) ———

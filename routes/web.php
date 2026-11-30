@@ -847,6 +847,8 @@ Route::middleware(['auth', 'module:clients,view'])->scopeBindings()->group(funct
     Route::get('client-setup', [\App\Http\Controllers\ClientSetupController::class, 'index'])->name('client-setup.index');
     Route::post('client-setup/{client}/dm', [\App\Http\Controllers\ClientSetupController::class, 'toggleDm'])
         ->middleware('module:clients,edit')->name('client-setup.dm');
+    Route::post('client-setup/{client}/manager', [\App\Http\Controllers\ClientSetupController::class, 'setManager'])
+        ->middleware('module:clients,manage')->name('client-setup.manager');
     Route::post('client-setup/items', [\App\Http\Controllers\ClientSetupController::class, 'storeItem'])->name('client-setup.items.store');
     Route::put('client-setup/items/{item}', [\App\Http\Controllers\ClientSetupController::class, 'updateItem'])->name('client-setup.items.update');
     Route::post('client-setup/items/{item}/toggle', [\App\Http\Controllers\ClientSetupController::class, 'toggleItem'])->name('client-setup.items.toggle');

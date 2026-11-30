@@ -143,7 +143,7 @@ class ClientSetupTest extends TestCase
         $this->assertSame(11, Todo::query()->where('kind', Todo::KIND_SETUP)->count());
 
         $this->get(route('client-setup.index'))->assertOk()->assertSee('Janet')->assertSee('Meta ad account')->assertSee('DM clients');
-        $this->get(route('clients.show', $this->client))->assertOk()->assertSee('Mandatory setup')->assertSee('To-do: Sanjai Kumar');
+        $this->get(route('clients.show', $this->client))->assertOk()->assertSee('Mandatory setup')->assertSee('Sanjai Kumar · due tomorrow')->assertSee('Still to do');
         $this->get(route('dashboard'))->assertOk()->assertSee('1 DM client missing mandatory setup');
         $this->actingAs($this->manager)->get(route('my.todos'))->assertOk()->assertSee('Janet — Meta ad account')->assertSee('open checklist');
     }
@@ -167,11 +167,28 @@ class ClientSetupTest extends TestCase
 
         $this->assertSame(0, $this->setupTodos()->count());
         $this->assertTrue(ClientSetup::for($this->client)->first()['unassigned']);
-        $this->get(route('client-setup.index'))->assertOk()->assertSee('with nobody assigned');
+        $this->get(route('client-setup.index'))->assertOk()->assertSee('Nobody assigned')->assertSee('No account manager');
 
         // An account manager arrives: the To-dos go to them.
         $this->client->teamMembers()->attach($this->manager->id, ['role' => 'Account manager', 'is_account_manager' => true]);
         $this->get(route('clients.show', $this->client))->assertOk();
         $this->assertSame(11, $this->setupTodos()->where('user_id', $this->manager->id)->open()->count());
+    }
+
+    public function test_an_account_manager_set_from_the_page_takes_over_the_open_to_dos(): void
+    {
+        $this->makeDm();
+        $done = $this->item('Signed agreement');
+        $this->put(route('client-setup.update', [$this->client, $done]), ['status' => 'done'])->assertRedirect();
+
+        $priya = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'name' => 'Priya']);
+        $this->post(route('client-setup.manager', $this->client), ['user_id' => $priya->id])->assertRedirect()->assertSessionHas('status');
+
+        $this->assertSame($priya->id, $this->client->teamMembers()->wherePivot('is_account_manager', true)->value('users.id'));
+        $this->assertFalse((bool) $this->client->teamMembers()->whereKey($this->manager->id)->first()->pivot->is_account_manager, 'One account manager.');
+        $this->assertSame(10, $this->setupTodos()->open()->where('user_id', $priya->id)->count());
+        $this->assertSame($this->manager->id, $this->setupTodos()->where('setup_item_id', $done->id)->value('user_id'), 'Finished work stays with who did it.');
+
+        $this->get(route('client-setup.index').'#people')->assertOk()->assertSee('Priya')->assertSee('10 open');
     }
 }
