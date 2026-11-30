@@ -10,11 +10,46 @@
     </x-slot>
 
     <div class="space-y-4">
-        {{-- Server-rendered, not the Alpine x-tab-nav switch: the list
-             underneath is paginated per status, so a tab here is a real
-             navigation, not a client-side toggle over data already on the
-             page. --}}
-        <div class="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white/[0.04] p-1 ring-1 ring-white/10 sm:inline-flex">
+        {{-- Find a client --}}
+        <form method="GET" action="{{ route('clients.index') }}" class="flex gap-2" role="search">
+            <input type="hidden" name="status" value="{{ $status }}">
+            <input type="hidden" name="sort" value="{{ $sort }}">
+            <label class="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl bg-[#0f2230] px-4 ring-1 ring-white/10 focus-within:ring-brand-400">
+                <svg class="h-[18px] w-[18px] shrink-0 text-brand-100/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input type="search" name="q" value="{{ $q }}" placeholder="Search clients, phone, town" aria-label="Search clients"
+                       class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-white placeholder:text-brand-100/40 focus:ring-0">
+            </label>
+            @if ($q !== '')
+                <a href="{{ route('clients.index', ['status' => $status, 'sort' => $sort]) }}" class="inline-flex h-12 items-center rounded-2xl px-4 text-sm font-semibold text-brand-100/70 ring-1 ring-white/10 hover:text-white">Clear</a>
+            @endif
+        </form>
+
+        {{-- Needs attention, across the whole book --}}
+        @php
+            $tiles = array_values(array_filter([
+                $attention['setupLate'] ? [$attention['setupLate'], Str::plural('setup item', $attention['setupLate']).' late', 'text-red-300', route('client-setup.index').'#people'] : null,
+                $attention['runningOut'] ? [$attention['runningOut'], Str::plural('client', $attention['runningOut']).' running out of reels', 'text-amber-200', Route::has('forecast.index') && auth()->user()->can('forecast.view') ? route('forecast.index') : null] : null,
+                $money && $attention['owed'] > 0 ? [\App\Support\ClientHub::rupees($attention['owed']), 'unpaid, '.$attention['owedClients'].' '.Str::plural('client', $attention['owedClients']), 'text-amber-200', Route::has('invoices.index') ? route('invoices.index') : null] : null,
+                $unassignedCount ? [$unassignedCount, Str::plural('client', $unassignedCount).' with no account manager', 'text-red-300', route('clients.index', ['status' => 'unassigned'])] : null,
+            ]));
+        @endphp
+        @if ($tiles)
+            <section class="setup-in rounded-2xl bg-[#15303f] p-4 ring-1 ring-red-400/20">
+                <h2 class="text-[15px] font-bold text-white">Needs attention</h2>
+                <div class="mt-3 grid grid-cols-2 gap-2 {{ count($tiles) > 2 ? 'lg:grid-cols-4' : '' }}">
+                    @foreach ($tiles as [$value, $label, $tone, $href])
+                        <a @if ($href) href="{{ $href }}" @endif class="block rounded-xl bg-black/20 px-3 py-2.5 transition {{ $href ? 'hover:bg-black/30' : '' }}">
+                            <span class="block text-xl font-extrabold tabular-nums {{ $tone }}">{{ $value }}</span>
+                            <span class="block text-[11.5px] leading-snug text-brand-100/70">{{ $label }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
+        {{-- Which clients; a real navigation, the list is built on the server. --}}
+        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white/[0.04] p-1 ring-1 ring-white/10">
             @foreach ([
                 'active' => ['label' => 'Active', 'count' => $activeCount],
                 'dm' => ['label' => 'DM', 'count' => $dmCount],
@@ -22,7 +57,7 @@
                 'inactive' => ['label' => 'Inactive', 'count' => $inactiveCount],
                 'all' => ['label' => 'All', 'count' => $activeCount + $inactiveCount],
             ] as $key => $tab)
-                <a href="{{ route('clients.index', ['status' => $key]) }}"
+                <a href="{{ route('clients.index', ['status' => $key, 'sort' => $sort, 'q' => $q ?: null]) }}"
                    @class([
                        'inline-flex shrink-0 items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-sm font-semibold transition duration-150',
                        'bg-white/[0.14] text-white ring-1 ring-white/15' => $status === $key,
@@ -37,9 +72,16 @@
                 </a>
             @endforeach
         </div>
+            <div class="ml-auto flex items-center gap-1 text-xs">
+                <span class="text-brand-100/50">Sort</span>
+                @foreach (['urgent' => 'Most urgent', 'name' => 'A–Z'] as $key => $label)
+                    <a href="{{ route('clients.index', ['status' => $status, 'sort' => $key, 'q' => $q ?: null]) }}" class="inline-flex h-8 items-center rounded-lg px-2.5 font-semibold {{ $sort === $key ? 'bg-white/10 text-white' : 'text-brand-100/55 hover:text-white' }}">{{ $label }}</a>
+                @endforeach
+            </div>
+        </div>
 
         @if ($clients->isEmpty())
-            <x-empty-state :message="$status === 'inactive' ? 'No inactive clients.' : 'No clients yet.'">
+            <x-empty-state :message="$q !== '' ? 'No client matches “'.$q.'”.' : ($status === 'inactive' ? 'No inactive clients.' : 'No clients yet.')">
                 <x-btn :href="route('clients.create')" icon="plus" size="sm">Add your first client</x-btn>
             </x-empty-state>
         @else
@@ -89,6 +131,14 @@
                                     <span class="h-1 w-8 overflow-hidden rounded-full bg-white/15"><span class="block h-full rounded-full {{ $s['missing'] ? ($s['late'] ? 'bg-red-400' : 'bg-amber-300') : 'bg-emerald-400' }}" style="width: {{ $sPct }}%"></span></span>
                                     @if ($s['late'])<span>· {{ $s['late'] }} late</span>@endif
                                 </a>
+                            @endif
+                            @php $run = $runway[$client->id] ?? null; $o = $owed[$client->id] ?? null; @endphp
+                            @if ($client->is_active && $run && $run['depletion_date'])
+                                <span class="rounded-md px-2 py-1 ring-1 {{ $run['status'] === 'critical' ? 'bg-red-500/10 text-red-200 ring-red-400/25' : ($run['status'] === 'warning' ? 'bg-amber-400/10 text-amber-200 ring-amber-400/20' : 'bg-white/[0.06] text-brand-100/70 ring-white/10') }}"
+                                      title="Reels in hand, and the day the last one goes out at the target pace">{{ $run['remaining'] }} {{ Str::plural('reel', $run['remaining']) }} left · {{ $run['remaining'] ? 'runs out '.$run['depletion_date']->format('j M') : 'out now' }}</span>
+                            @endif
+                            @if ($o)
+                                <span class="rounded-md px-2 py-1 ring-1 {{ $o['overdue'] ? 'bg-red-500/10 text-red-200 ring-red-400/25' : 'bg-amber-400/10 text-amber-200 ring-amber-400/20' }}">{{ \App\Support\ClientHub::rupees($o['total']) }} unpaid{{ $o['overdue'] ? ' · overdue' : '' }}</span>
                             @endif
                             @if ($brief?->isSubmitted())
                                 <span class="rounded-md bg-emerald-400/10 px-2 py-1 text-emerald-200 ring-1 ring-emerald-400/20">Brief ✓</span>

@@ -22,26 +22,32 @@ class ClientController extends Controller
     public function index(Request $request): View
     {
         // Active by default -- a client list a person opens to find who to
-        // call should not be half churned-out names. "inactive" and "all"
-        // are one tap away, not a query string somebody has to know exists.
+        // call should not be half churned-out names. The other lists are one
+        // tap away, not a query string somebody has to know exists.
         $status = in_array($request->query('status'), ['active', 'dm', 'unassigned', 'inactive', 'all'], true)
             ? $request->query('status')
             : 'active';
+        $sort = $request->query('sort') === 'name' ? 'name' : 'urgent';
+        $q = trim((string) $request->query('q'));
+        $money = $request->user()->canSeeMoney();
+        $noManager = fn ($query) => $query->whereDoesntHave('teamMembers', fn ($t) => $t->where('client_team_members.is_account_manager', true));
 
-        // The brief comes along so the list can show who still owes one
-        // without a query per row.
-        $clients = Client::with(['brief.answers', 'teamMembers:id,name'])
-            ->when($status === 'active', fn ($q) => $q->active())
-            ->when($status === 'dm', fn ($q) => $q->active()->where('is_dm', true))
-            ->when($status === 'unassigned', fn ($q) => $q->active()->whereDoesntHave('teamMembers', fn ($t) => $t->where('client_team_members.is_account_manager', true)))
-            ->when($status === 'inactive', fn ($q) => $q->inactive())
+        // A studio has tens of clients, not thousands: all of them, so the
+        // list can be ordered by what needs doing rather than by name.
+        $all = Client::with(['brief.answers', 'teamMembers:id,name'])
+            ->when($status === 'active', fn ($query) => $query->active())
+            ->when($status === 'dm', fn ($query) => $query->active()->where('is_dm', true))
+            ->when($status === 'unassigned', fn ($query) => $noManager($query->active()))
+            ->when($status === 'inactive', fn ($query) => $query->inactive())
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('name', 'like', "%{$q}%")
+                ->orWhere('display_name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")
+                ->orWhere('email', 'like', "%{$q}%")->orWhere('address', 'like', "%{$q}%")))
             ->orderBy('name')
-            ->paginate(20)
-            ->withQueryString();
+            ->get();
 
-        // Mandatory setup for the DM clients on this page: done of total, and how many To-dos are late.
+        // Mandatory setup for DM clients: done of total, and how many To-dos are late.
         $items = \App\Models\SetupItem::query()->active()->get();
-        $setup = collect($clients->items())->filter(fn (Client $c) => \App\Support\ClientSetup::isDm($c))
+        $setup = $all->filter(fn (Client $c) => \App\Support\ClientSetup::isDm($c))
             ->mapWithKeys(function (Client $c) use ($items) {
                 $rows = \App\Support\ClientSetup::for($c, $items);
 
@@ -50,11 +56,51 @@ class ClientController extends Controller
                 ]];
             });
 
+        // Reels left and when they run out (ContentForecast), for clients with a target.
+        $runway = \App\Support\ContentForecast::forAllClients()->keyBy(fn ($f) => $f['client']->id);
+
+        // What each client owes: admins and the accountant only (User::canSeeMoney).
+        $owed = $money
+            ? \App\Models\Invoice::query()->unpaid()->whereIn('client_id', $all->pluck('id'))->with('payments')->get()
+                ->groupBy('client_id')->map(fn ($invoices) => [
+                    'total' => (float) $invoices->sum(fn ($i) => $i->balanceDue()),
+                    'overdue' => $invoices->filter(fn ($i) => $i->isOverdue())->count(),
+                ])->filter(fn ($o) => $o['total'] > 0)
+            : collect();
+
+        $urgency = fn (Client $c) => ($setup[$c->id]['late'] ?? 0) * 3
+            + (($runway[$c->id]['status'] ?? null) === \App\Support\ContentForecast::STATUS_CRITICAL ? 4 : 0)
+            + (($runway[$c->id]['status'] ?? null) === \App\Support\ContentForecast::STATUS_WARNING ? 2 : 0)
+            + (($owed[$c->id]['overdue'] ?? 0) ? 2 : 0)
+            + ($c->is_active && ! $c->teamMembers->contains(fn ($u) => (bool) $u->pivot->is_account_manager) ? 2 : 0)
+            + ($setup[$c->id]['missing'] ?? 0 ? 1 : 0);
+        if ($sort === 'urgent') {
+            $all = $all->sortBy([fn ($a, $b) => $urgency($b) <=> $urgency($a), fn ($a, $b) => strcasecmp($a->name, $b->name)])->values();
+        }
+
+        $page = max(1, (int) $request->query('page', 1));
+        $clients = new \Illuminate\Pagination\LengthAwarePaginator($all->forPage($page, 50)->values(), $all->count(), 50, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
+
+        // Across the whole active book, not just this page.
+        $attention = [
+            'setupLate' => \App\Models\Todo::query()->where('kind', \App\Models\Todo::KIND_SETUP)->open()->whereDate('due_on', '<', today())->count(),
+            'runningOut' => $runway->filter(fn ($f) => $f['client']->is_active && $f['status'] === \App\Support\ContentForecast::STATUS_CRITICAL)->count(),
+            'owed' => $money ? (float) \App\Models\Invoice::query()->unpaid()->with('payments')->get()->sum(fn ($i) => $i->balanceDue()) : null,
+            'owedClients' => $money ? \App\Models\Invoice::query()->unpaid()->distinct()->count('client_id') : null,
+        ];
+
         return view('clients.index', [
             'clients' => $clients,
             'setup' => $setup,
+            'runway' => $runway,
+            'owed' => $owed,
+            'money' => $money,
+            'attention' => $attention,
+            'sort' => $sort,
+            'q' => $q,
             'dmCount' => Client::active()->where('is_dm', true)->count(),
-            'unassignedCount' => Client::active()->whereDoesntHave('teamMembers', fn ($t) => $t->where('client_team_members.is_account_manager', true))->count(),
+            'unassignedCount' => $noManager(Client::active())->count(),
             'status' => $status,
             'activeCount' => Client::active()->count(),
             'inactiveCount' => Client::inactive()->count(),

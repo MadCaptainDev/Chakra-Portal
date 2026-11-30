@@ -1,25 +1,78 @@
-<x-app-layout title="Client">
+<x-app-layout :title="$client->name">
+    @php
+        $heroManager = $teamMembers->first(fn ($u) => (bool) $u->pivot->is_account_manager);
+        $digits = preg_replace('/\D+/', '', (string) $client->phone);
+        $wa = $digits ? (strlen($digits) === 10 ? '91'.$digits : $digits) : null;
+        // WhatsApp goes through the studio's connected number (the inbox), never a wa.me link.
+        $waHref = $wa && Route::has('whatsapp-crm.inbox.index') && auth()->user()->can('whatsapp-crm.view')
+            ? (($conv = \App\Models\WhatsappConversation::query()->where('wa_id', $wa)->first())
+                ? route('whatsapp-crm.inbox.show', $conv) : route('whatsapp-crm.inbox.index', ['q' => $digits]))
+            : null;
+        $quick = 'flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11.5px] font-semibold transition hover:-translate-y-0.5';
+    @endphp
     <x-slot name="header">
-        <x-page-header :subtitle="$client->isOccasion() ? ('Occasion client'.($client->service_note ? ' — '.$client->service_note : '')) : null">
-            <x-slot name="title">
-                <span class="inline-flex items-center gap-2.5">
-                    {{ $client->name }}
-                    @unless ($client->is_active)
-                        <x-badge status="inactive">Inactive</x-badge>
-                    @endunless
-                </span>
-            </x-slot>
-            <x-slot name="actions">
-                <div class="flex flex-wrap gap-2">
-                    @if (Route::has('shoots.create') && auth()->user()->can('shoots.create'))
-                        <a href="{{ route('shoots.create', ['client_id' => $client->id]) }}" class="inline-flex h-11 items-center rounded-xl bg-brand-400 px-4 text-sm font-bold text-brand-900 hover:bg-brand-300">Book shoot</a>
+        {{-- The client at a glance: who, who runs them, and the four things people do next. --}}
+        <div class="setup-in flex flex-col gap-4">
+            <a href="{{ route('clients.index') }}" class="inline-flex w-fit items-center gap-1 text-[13px] text-brand-100/60 hover:text-white">‹ Clients</a>
+            <div class="flex flex-wrap items-center gap-4">
+                <span class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl {{ $client->logoUrl() ? 'bg-white' : 'bg-white/[0.06] ring-1 ring-white/10' }}">
+                    @if ($client->logoUrl())
+                        <img src="{{ $client->logoUrl() }}" alt="" class="h-full w-full object-contain p-1.5">
+                    @else
+                        <span class="text-2xl font-extrabold text-brand-300">{{ mb_strtoupper(mb_substr($client->name, 0, 1)) }}</span>
                     @endif
-                    @can('clients.edit')
-                        <a href="{{ route('clients.edit', $client) }}" class="inline-flex h-11 items-center rounded-xl border border-white/15 px-4 text-sm font-semibold text-white hover:bg-white/10">Edit</a>
-                    @endcan
+                </span>
+                <div class="min-w-0 flex-1">
+                    <h1 class="text-2xl font-bold leading-tight text-white sm:text-[28px]">{{ $client->name }}</h1>
+                    <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+                        @unless ($client->is_active)<span class="rounded-md bg-white/10 px-2 py-0.5 text-brand-100/70">Inactive</span>@endunless
+                        @if ($client->is_dm)<span class="rounded-md bg-brand-400/15 px-2 py-0.5 text-brand-200">DM client</span>@endif
+                        <span class="rounded-md bg-white/[0.07] px-2 py-0.5 text-brand-100/75">{{ $client->isOccasion() ? 'Occasion'.($client->service_note ? ' — '.$client->service_note : '') : 'Regular' }}</span>
+                    </div>
                 </div>
-            </x-slot>
-        </x-page-header>
+            </div>
+
+            <a href="#team"
+               class="flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13px] ring-1 transition {{ $heroManager ? 'bg-white/[0.04] ring-white/[0.06] hover:bg-white/[0.07]' : 'bg-red-500/[0.08] ring-red-400/25 hover:bg-red-500/[0.12]' }}">
+                @if ($heroManager)
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-[11px] font-bold text-brand-900">{{ mb_strtoupper(mb_substr($heroManager->name, 0, 1)) }}</span>
+                    <span class="min-w-0 flex-1 truncate text-brand-100/80"><span class="text-brand-100/50">Account manager</span> {{ $heroManager->name }}</span>
+                @else
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-red-300/60 text-red-300">?</span>
+                    <span class="min-w-0 flex-1 font-semibold text-red-200">No account manager — assign one</span>
+                @endif
+                <span class="text-brand-100/40">›</span>
+            </a>
+
+            <div class="grid grid-cols-4 gap-2 sm:max-w-xl">
+                @if ($digits)
+                    <a href="tel:+{{ strlen($digits) === 10 ? '91'.$digits : $digits }}" class="{{ $quick }} bg-white/[0.06] text-white hover:bg-white/[0.1]">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106a1.125 1.125 0 0 0-1.173.417l-.97 1.293a1.125 1.125 0 0 1-1.21.38 12.035 12.035 0 0 1-7.143-7.143 1.125 1.125 0 0 1 .38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 4.5v2.25Z"/></svg>
+                        Call
+                    </a>
+                    @if ($waHref)
+                    <a href="{{ $waHref }}" class="{{ $quick }} bg-white/[0.06] text-white hover:bg-white/[0.1]">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 0 1 .778-.332 48.294 48.294 0 0 0 5.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/></svg>
+                        WhatsApp
+                    </a>
+                    @endif
+                @else
+                    <span class="{{ $quick }} col-span-2 bg-white/[0.03] text-brand-100/40 hover:translate-y-0">No phone saved</span>
+                @endif
+                @if (Route::has('shoots.create') && auth()->user()->can('shoots.create'))
+                    <a href="{{ route('shoots.create', ['client_id' => $client->id]) }}" class="{{ $quick }} bg-brand-400 font-bold text-brand-900 hover:bg-brand-300">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m15.75 10.5 4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 0 0 2.25-2.25v-9a2.25 2.25 0 0 0-2.25-2.25h-9A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
+                        Book shoot
+                    </a>
+                @endif
+                @can('clients.edit')
+                    <a href="{{ route('clients.edit', $client) }}" class="{{ $quick }} bg-white/[0.06] text-white hover:bg-white/[0.1]">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z"/></svg>
+                        Edit
+                    </a>
+                @endcan
+            </div>
+        </div>
     </x-slot>
 
     {{-- Tabbed rather than one long scroll. A client record is four unrelated
@@ -35,11 +88,39 @@
     {{-- Five tabs: the client at a glance, what they told us, money, their
          social accounts (and competitors), and access (logins we hold, their
          login, their team). Old #fragments land on the tab that now holds them. --}}
-    <div class="space-y-6" x-data="{ tab: 'overview' }"
-         x-init="const h = window.location.hash.slice(1); tab = ({ competitors: 'social', credentials: 'access', login: 'access', team: 'access' })[h] ?? (['overview', 'brief', 'money', 'social', 'access'].includes(h) ? h : 'overview')">
+    @php
+        $isDm = \App\Support\ClientSetup::isDm($client);
+        if ($isDm) {
+            \App\Support\ClientSetup::sync($client);
+            $setupRows = \App\Support\ClientSetup::for($client);
+            $setupProg = \App\Support\ClientSetup::progress($setupRows);
+            $setupLate = $setupRows->filter(fn ($r) => $r['todo']?->due_on?->lt(today()));
+        }
+        $fc = $hub['forecast'];
+        // What needs doing on this client, most urgent first; each one opens where it is fixed.
+        $attentionRows = array_values(array_filter([
+            $isDm && $setupLate->isNotEmpty() ? ['red', $setupLate->count().' setup '.Str::plural('item', $setupLate->count()).' late: '.$setupLate->take(2)->map(fn ($r) => $r['item']->label)->implode(', '), 'Setup', '#setup'] : null,
+            $client->is_active && ! $heroManager ? ['red', 'No account manager: nobody owns this client\'s To-dos', 'Assign', '#team'] : null,
+            $fc['linked'] && $fc['status'] === 'critical' ? ['red', $fc['remaining'] ? 'Reels run out '.$fc['depletion_date']->format('j M').' and no shoot is booked' : 'No reels left and no shoot booked', 'Book shoot', Route::has('shoots.create') ? route('shoots.create', ['client_id' => $client->id]) : null] : null,
+            $fc['linked'] && $fc['status'] === 'warning' ? ['amber', 'Reels run out '.$fc['depletion_date']->format('j M').'; book a shoot soon', 'Book shoot', Route::has('shoots.create') ? route('shoots.create', ['client_id' => $client->id]) : null] : null,
+            ($hub['unpaidTotal'] ?? 0) > 0 ? ['amber', \App\Support\ClientHub::rupees($hub['unpaidTotal']).' unpaid across '.$hub['unpaid']->count().' '.Str::plural('invoice', $hub['unpaid']->count()), 'Money', '#money'] : null,
+            $isDm && ! $setupLate->isNotEmpty() && $setupProg['missing'] ? ['amber', $setupProg['missing'].' mandatory setup '.Str::plural('item', $setupProg['missing']).' still to do', 'Setup', '#setup'] : null,
+            ! $client->brief?->isSubmitted() ? ['amber', $client->brief ? 'Brand brief not finished ('.$client->brief->requiredAnswered().'/'.$client->brief->requiredTotal().')' : 'Brand brief not started', 'Brief', '#brief'] : null,
+        ]));
+    @endphp
+    <div class="space-y-6" x-data="{ tab: 'overview',
+             go() {
+                 const h = window.location.hash.slice(1);
+                 const t = ({ competitors: 'social', credentials: 'access', login: 'access', team: 'access' })[h] ?? (['overview', 'setup', 'brief', 'money', 'social', 'access'].includes(h) ? h : null);
+                 if (t) { this.tab = t; }
+             } }"
+         x-init="go()" @hashchange.window="go()">
+        {{-- Pinned under the app bar on phones, so the sections are always one tap away. --}}
+        <div class="sticky top-16 z-20 -mx-4 bg-brand-900/95 px-4 py-1.5 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
         <div class="overflow-x-auto -mx-1 px-1 pb-1">
             <x-tab-nav model="tab" :tabs="array_filter([
-                'overview' => ['label' => 'Overview'],
+                'overview' => ['label' => 'Overview', 'count' => count($attentionRows) ?: null],
+                'setup' => $isDm ? ['label' => 'Setup', 'count' => $setupProg['done'].'/'.$setupProg['total']] : null,
                 'brief' => ['label' => 'Brand Brief', 'count' => $client->brief?->exists
                     ? $client->brief->requiredAnswered().'/'.$client->brief->requiredTotal()
                     : null],
@@ -51,12 +132,34 @@
                     : null,
             ])" />
         </div>
+        </div>
+
+        {{-- Mandatory setup: its own tab for DM clients --}}
+        @if ($isDm)
+            <div x-show="tab === 'setup'" x-cloak class="space-y-6">
+                @include('clients._setup')
+            </div>
+        @endif
 
         <div x-show="tab === 'overview'" x-cloak class="space-y-6">
+        @if ($attentionRows)
+            <section class="setup-in rounded-2xl border border-red-400/25 bg-[#15303f] p-4 sm:p-5">
+                <h2 class="text-[15px] font-bold text-white">Needs attention</h2>
+                <ul class="mt-2 divide-y divide-white/[0.06]">
+                    @foreach ($attentionRows as [$tone, $text, $cta, $href])
+                        <li>
+                            <a @if ($href) href="{{ $href }}" @endif class="flex items-center gap-3 py-3 text-[13.5px] text-white {{ $href ? 'hover:text-brand-200' : '' }}">
+                                <span class="h-2 w-2 shrink-0 rounded-full {{ $tone === 'red' ? 'bg-red-400' : 'bg-amber-300' }}"></span>
+                                <span class="min-w-0 flex-1">{{ $text }}</span>
+                                @if ($href)<span class="shrink-0 text-xs font-semibold text-brand-300">{{ $cta }} ›</span>@endif
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
         @include('clients._hub')
-        @if (\App\Support\ClientSetup::isDm($client))
-            @include('clients._setup')
-        @elseif ($client->is_active && auth()->user()->can('clients.edit'))
+        @if (! $isDm && $client->is_active && auth()->user()->can('clients.edit'))
             <form method="POST" action="{{ route('client-setup.dm', $client) }}" class="flex items-center gap-3 rounded-2xl border border-dashed border-white/10 px-4 py-3 text-sm text-brand-100/60">@csrf
                 <span class="mr-auto">Not a DM client, so no mandatory setup checklist.</span>
                 <button class="font-semibold text-brand-300 hover:text-white">Make it a DM client</button>

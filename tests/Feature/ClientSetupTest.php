@@ -252,4 +252,35 @@ class ClientSetupTest extends TestCase
             ->assertSee('Amudham Cafe')->assertSee('No account manager')->assertDontSee('>Janet<', false);
         $this->get(route('dashboard'))->assertOk()->assertSee('1 active client with no account manager');
     }
+
+    public function test_the_redesigned_list_finds_sorts_and_says_what_needs_attention(): void
+    {
+        $cafe = Client::factory()->create(['name' => 'Amudham Cafe', 'is_active' => true, 'client_type' => Client::CLIENT_TYPE_REGULAR, 'phone' => '9876543210']);
+        $this->makeDm();
+        // Janet: two setup To-dos late.
+        Todo::query()->where('kind', Todo::KIND_SETUP)->where('client_id', $this->client->id)->limit(2)->get()
+            ->each(fn ($t) => $t->forceFill(['due_on' => today()->subDays(2)])->save());
+
+        $page = $this->get(route('clients.index'))->assertOk()
+            ->assertSee('Needs attention')->assertSee('setup items late')->assertSee('client with no account manager');
+        $html = $page->getContent();
+        $this->assertLessThan(strpos($html, 'Amudham Cafe'), strpos($html, '>Janet<') ?: strpos($html, 'Janet'), 'Most urgent first.');
+
+        $this->get(route('clients.index', ['q' => '98765']))->assertOk()->assertSee('Amudham Cafe')->assertDontSee('Setup 0/11');
+        $this->get(route('clients.index', ['q' => 'nobody-called-this']))->assertOk()->assertSee('No client matches');
+    }
+
+    public function test_the_client_page_leads_with_what_needs_attention_and_has_a_setup_tab(): void
+    {
+        $this->client->forceFill(['phone' => '98765 43210'])->save();
+        $this->makeDm();
+        Todo::query()->where('kind', Todo::KIND_SETUP)->where('client_id', $this->client->id)->first()
+            ->forceFill(['due_on' => today()->subDay()])->save();
+
+        $this->get(route('clients.show', $this->client))->assertOk()
+            ->assertSee('Account manager')->assertSee('Sanjai Kumar')
+            ->assertSee('tel:+919876543210', false)->assertSee('whatsapp-crm/inbox', false)->assertDontSee('wa.me/', false)
+            ->assertSee('Needs attention')->assertSee('1 setup item late')->assertSee('Brand brief not started')
+            ->assertSee("tab === 'setup'", false);
+    }
 }
