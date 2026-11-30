@@ -24,21 +24,35 @@ class ClientController extends Controller
         // Active by default -- a client list a person opens to find who to
         // call should not be half churned-out names. "inactive" and "all"
         // are one tap away, not a query string somebody has to know exists.
-        $status = in_array($request->query('status'), ['active', 'inactive', 'all'], true)
+        $status = in_array($request->query('status'), ['active', 'dm', 'inactive', 'all'], true)
             ? $request->query('status')
             : 'active';
 
         // The brief comes along so the list can show who still owes one
         // without a query per row.
-        $clients = Client::with('brief.answers')
+        $clients = Client::with(['brief.answers', 'teamMembers:id,name'])
             ->when($status === 'active', fn ($q) => $q->active())
+            ->when($status === 'dm', fn ($q) => $q->active()->where('is_dm', true))
             ->when($status === 'inactive', fn ($q) => $q->inactive())
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();
 
+        // Mandatory setup for the DM clients on this page: done of total, and how many To-dos are late.
+        $items = \App\Models\SetupItem::query()->active()->get();
+        $setup = collect($clients->items())->filter(fn (Client $c) => \App\Support\ClientSetup::isDm($c))
+            ->mapWithKeys(function (Client $c) use ($items) {
+                $rows = \App\Support\ClientSetup::for($c, $items);
+
+                return [$c->id => \App\Support\ClientSetup::progress($rows) + [
+                    'late' => $rows->filter(fn ($r) => $r['todo']?->due_on?->lt(today()))->count(),
+                ]];
+            });
+
         return view('clients.index', [
             'clients' => $clients,
+            'setup' => $setup,
+            'dmCount' => Client::active()->where('is_dm', true)->count(),
             'status' => $status,
             'activeCount' => Client::active()->count(),
             'inactiveCount' => Client::inactive()->count(),

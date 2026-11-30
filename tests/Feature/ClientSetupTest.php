@@ -216,4 +216,15 @@ class ClientSetupTest extends TestCase
         $this->actingAs($login->fresh())->get(route('client.setup'))->assertNotFound();
         $this->get(route('client.dashboard'))->assertDontSee(route('client.setup'), false);
     }
+
+    public function test_the_clients_list_shows_setup_progress_and_a_dm_tab(): void
+    {
+        $other = Client::factory()->create(['name' => 'Amudham Cafe', 'is_active' => true, 'client_type' => Client::CLIENT_TYPE_REGULAR]);
+        $this->makeDm();
+
+        $this->get(route('clients.index'))->assertOk()
+            ->assertSee('Setup 0/11')->assertSee('Amudham Cafe')->assertSee('Sanjai Kumar')->assertSee('Delete client');
+        $this->get(route('clients.index', ['status' => 'dm']))->assertOk()
+            ->assertSee('Janet')->assertDontSee('Amudham Cafe');
+    }
 }
