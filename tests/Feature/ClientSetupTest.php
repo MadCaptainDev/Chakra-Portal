@@ -191,4 +191,29 @@ class ClientSetupTest extends TestCase
 
         $this->get(route('client-setup.index').'#people')->assertOk()->assertSee('Priya')->assertSee('10 open');
     }
+
+    public function test_the_client_sees_what_is_still_needed_in_their_portal_without_staff_notes(): void
+    {
+        $this->makeDm();
+        $gbp = $this->item('Google Business Profile');
+        $this->put(route('client-setup.update', [$this->client, $gbp]), ['status' => 'done', 'link' => 'https://business.google.com/janet', 'note' => 'Internal: chased twice'])->assertRedirect();
+        $this->put(route('client-setup.update', [$this->client, $this->item('YouTube channel')]), ['status' => 'not_needed'])->assertRedirect();
+
+        $login = User::factory()->create(['role' => User::ROLE_CLIENT, 'client_id' => $this->client->id]);
+        $this->actingAs($login)->get(route('client.setup'))->assertOk()
+            ->assertSee('Account setup')
+            ->assertSee('1 of 10 ready')
+            ->assertSee('Meta ad account')
+            ->assertSee('Fill in your Brand Brief')
+            ->assertSee('Sanjai Kumar')              // their account manager, to talk to
+            ->assertDontSee('Internal: chased twice');
+        // A second visit, past the staff action's flash message.
+        $this->get(route('client.setup'))->assertDontSee('YouTube channel'); // not needed: not their concern
+        $this->get(route('client.dashboard'))->assertSee(route('client.setup'), false);
+
+        // Not a DM client: no such page, no menu row.
+        $this->actingAs($this->admin)->post(route('client-setup.dm', $this->client));
+        $this->actingAs($login->fresh())->get(route('client.setup'))->assertNotFound();
+        $this->get(route('client.dashboard'))->assertDontSee(route('client.setup'), false);
+    }
 }

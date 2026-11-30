@@ -64,6 +64,9 @@ class Client extends Model
         'social' => 'Social',
         'scripts' => 'Script Approvals',
         'proposals' => 'Proposals',
+        // DM clients only: what we still need from them (Google Business
+        // Profile, Meta ad account, ...). See App\Support\ClientSetup.
+        'setup' => 'Account Setup',
     ];
 
     /**

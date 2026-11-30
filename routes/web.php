@@ -648,6 +648,7 @@ Route::middleware(['auth', 'client'])->prefix('client')->name('client.')->group(
     Route::get('invoices', [ClientInvoiceController::class, 'index'])->name('invoices')->middleware('portal:invoices');
     Route::get('invoices/{invoice}/pdf', [ClientInvoiceController::class, 'pdf'])->name('invoices.pdf')->middleware('portal:invoices');
     Route::get('work', [ClientWorkController::class, 'index'])->name('work')->middleware('portal:work');
+    Route::get('setup', [\App\Http\Controllers\Client\SetupController::class, 'index'])->name('setup')->middleware('portal:setup');
     Route::get('shoots', [ClientShootController::class, 'index'])->name('shoots')->middleware('portal:shoots');
     Route::post('shoots/request', [ClientShootRequestController::class, 'store'])->name('shoots.request')->middleware('portal:shoots');
 

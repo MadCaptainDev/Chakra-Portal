@@ -98,6 +98,11 @@
             <x-sidebar-link icon="home" :href="route('client.dashboard')" :active="request()->routeIs('client.dashboard')">
                 Overview
             </x-sidebar-link>
+            @if ($client && $client->portalSectionEnabled('setup') && \App\Support\ClientSetup::isDm($client))
+                <x-sidebar-link icon="check" :href="route('client.setup')" :active="request()->routeIs('client.setup')">
+                    Account Setup
+                </x-sidebar-link>
+            @endif
             @if ($client?->portalSectionEnabled('brief'))
                 <x-sidebar-link icon="template" :href="route('client.brief')" :active="request()->routeIs('client.brief*')">
                     Brand Brief
