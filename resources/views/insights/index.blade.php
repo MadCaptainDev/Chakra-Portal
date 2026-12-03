@@ -178,5 +178,65 @@
             @endif
         </x-card>
 
+        {{-- ——— What we're actually writing ——— --}}
+        <x-card padding="md">
+            <x-section-heading
+                title="Content mix"
+                subtitle="What got written this {{ $wholeYear ? 'year' : 'month' }}, and whether each client's plan was hit." />
+
+            <div class="grid gap-6 sm:grid-cols-2">
+                @foreach ([['styles', 'By style'], ['purposes', 'By purpose']] as [$key, $heading])
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-2">{{ $heading }}</h3>
+                        @if ($contentMix[$key]->isEmpty())
+                            <p class="text-sm text-brand-100/50">No tagged scripts yet.</p>
+                        @else
+                            @php $topCount = $contentMix[$key]->max('count'); @endphp
+                            <div class="space-y-2">
+                                @foreach ($contentMix[$key] as $row)
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-36 shrink-0 truncate text-sm text-brand-100/80">{{ $row['name'] }}</span>
+                                        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                                            <div class="h-full rounded-full bg-brand-300" style="width: {{ $topCount ? intdiv($row['count'] * 100, $topCount) : 0 }}%"></div>
+                                        </div>
+                                        <span class="w-6 shrink-0 text-right text-sm tabular-nums text-white">{{ $row['count'] }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            @if ($contentMix['clients']->isNotEmpty())
+                <div class="mt-6 border-t border-white/10 pt-5">
+                    <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-3">Plan vs. actual, by client</h3>
+                    <div class="divide-y divide-white/5">
+                        @foreach ($contentMix['clients'] as $plan)
+                            <div class="flex items-center gap-4 py-2.5">
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm text-white truncate">{{ $plan['name'] }}</p>
+                                    <p class="text-xs text-brand-100/50">
+                                        @foreach ($plan['rows'] as $row)
+                                            {{ $row['purpose'] }}: {{ $row['actual'] }}/{{ $row['target'] }}@unless ($loop->last) · @endunless
+                                        @endforeach
+                                    </p>
+                                </div>
+                                <span @class(['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                                    'bg-emerald-400/15 text-emerald-300' => $plan['on_track'],
+                                    'bg-amber-400/15 text-amber-300' => ! $plan['on_track']])>
+                                    {{ $plan['on_track'] ? 'On track' : 'Behind' }}
+                                </span>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @else
+                <p class="mt-6 text-sm text-brand-100/50 border-t border-white/10 pt-5">
+                    No client has a plan set for this period. Set one from a client's writing desk page.
+                </p>
+            @endif
+        </x-card>
+
     </div>
 </x-app-layout>

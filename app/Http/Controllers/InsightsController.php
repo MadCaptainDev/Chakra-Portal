@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Insights\ContentMix;
 use App\Services\Insights\EffortVersusRevenue;
 use App\Services\Insights\NeedsAttention;
 use App\Services\Insights\PaymentBehaviour;
@@ -41,6 +42,7 @@ class InsightsController extends Controller
             'effort' => EffortVersusRevenue::between($from, $to),
             'payers' => PaymentBehaviour::all(),
             'attention' => NeedsAttention::all(),
+            'contentMix' => ContentMix::between($from, $to),
         ]);
     }
 
