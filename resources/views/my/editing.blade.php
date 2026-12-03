@@ -209,6 +209,15 @@
                                     <template x-if="card.working_minutes > 0 || card.status === 'started'"><span> · <span x-text="timer(card)"></span> worked</span></template>
                                 </p>
 
+                                {{-- Notes for the editor: from the shoot (per video) and the to-do. --}}
+                                <template x-if="card.notes && card.notes.length > 0">
+                                    <ul class="mt-2 space-y-1 rounded-lg bg-amber-400/10 px-2 py-1.5 text-xs text-amber-100">
+                                        <template x-for="(n, i) in card.notes" :key="i">
+                                            <li><span class="font-semibold">📝 <span x-text="n.from === 'shoot' ? 'Shoot note' + (n.by ? ' (' + n.by + ')' : '') : 'Note'"></span>:</span> <span class="whitespace-pre-line" x-text="n.text"></span></li>
+                                        </template>
+                                    </ul>
+                                </template>
+
                                 <template x-if="card.sent_back">
                                     <p class="mt-2 rounded-lg bg-red-500/10 px-2 py-1.5 text-xs text-red-200">Sent back: <span x-text="card.sent_back"></span></p>
                                 </template>

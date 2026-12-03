@@ -243,4 +243,28 @@ class MyEditingTest extends TestCase
         $this->actingAs($this->sanjai)->postJson(route('my.editing.refresh'))
             ->assertOk()->assertJsonPath('message', 'Reel Planner refreshed — 12 items.');
     }
+
+    public function test_the_crew_notes_from_the_shoot_show_on_the_editors_card(): void
+    {
+        $item = $this->plannerItem();
+        $client = Client::query()->where('name', 'SVA Silks')->first();
+        $script = \App\Models\Script::create(['title' => 'Sharara', 'client_id' => $client->id, 'content_item_id' => $item->id, 'status' => \App\Models\Script::STATUS_DRAFT, 'priority' => \App\Models\Script::PRIORITY_NORMAL]);
+        $shoot = \App\Models\Shoot::create(['title' => 'SVA shoot', 'client_id' => $client->id, 'starts_at' => now()->subDay(), 'status' => \App\Models\Shoot::STATUS_CONFIRMED]);
+        $crew = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'name' => 'Vinu']);
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'script_id' => $script->id, 'recorded_by_id' => $crew->id, 'name' => 'Sharara', 'notes' => 'Change my voice in the second spot', 'position' => 1]);
+        // Filed with no script: found by its name.
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $crew->id, 'name' => 'SVA - Sharara Kurti Set', 'notes' => 'Blur the price tag', 'position' => 2]);
+        // Someone else's video on the same shoot: not this card's.
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $crew->id, 'name' => 'Another reel', 'notes' => 'Not for this one', 'position' => 3]);
+
+        $this->actingAs($this->sanjai)->postJson(route('my.editing.store'), ['content_item_id' => $item->id])->assertOk()
+            ->assertJsonPath('card.notes.0.text', 'Change my voice in the second spot')
+            ->assertJsonPath('card.notes.0.from', 'shoot')
+            ->assertJsonPath('card.notes.0.by', 'Vinu')
+            ->assertJsonPath('card.notes.0.shoot', 'SVA shoot')
+            ->assertJsonPath('card.notes.1.text', 'Blur the price tag')
+            ->assertJsonCount(2, 'card.notes');
+
+        $this->actingAs($this->sanjai)->getJson(route('my.editing.board'))->assertOk()->assertJsonCount(2, 'cards.0.notes');
+    }
 }

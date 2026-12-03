@@ -82,6 +82,8 @@ class PlannerItems
         return self::row($i) + [
             'script' => $i->script,
             'show_notes' => $i->show_notes,
+            // Notes for the editor: what the crew wrote on the shoot against this video (VideoNotes).
+            'editor_notes' => \App\Support\VideoNotes::forItem($i->id, $i->title),
             'ssd' => $i->ssd,
             'effort_hours' => $i->effort_hours,
             'insta_csv_link' => $i->insta_csv_link,
