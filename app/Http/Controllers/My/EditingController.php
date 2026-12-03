@@ -559,6 +559,8 @@ class EditingController extends Controller
             'sent_back' => $t->wasSentBack() ? $t->review_note : null,
             'held' => $t->status === Todo::STATUS_BLOCKED ? (string) $t->updates->last(fn ($u) => $u->to_status === Todo::STATUS_BLOCKED)?->note : null,
             'next_on' => $this->nextOn($t),
+            // What the crew wrote against this video on the shoot, and the to-do's own notes: the editor must see them.
+            'notes' => \App\Support\VideoNotes::forTodo($t),
             'corrections' => $t->corrections->map(fn (Todo $c) => ['id' => $c->id, 'title' => $c->title, 'status' => $c->status])->values()->all(),
         ] + self::visuals($t);
     }
