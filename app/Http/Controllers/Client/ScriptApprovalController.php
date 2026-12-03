@@ -48,7 +48,7 @@ class ScriptApprovalController extends Controller
         $client = $this->client($request);
 
         $model = Script::pendingClientReview($client->id)
-            ->with(['sections', 'comments', 'writer'])
+            ->with(['sections', 'comments', 'writer', 'highlights'])
             ->findOrFail($script);
 
         return view('client.scripts-show', [
@@ -74,6 +74,20 @@ class ScriptApprovalController extends Controller
         ]);
 
         return redirect(route('client.scripts.show', $model).'#comments');
+    }
+
+    /** A phrase the client marked, with what they want changed. */
+    public function highlight(Request $request, int $script): \Illuminate\Http\JsonResponse
+    {
+        $client = $this->client($request);
+        $model = Script::pendingClientReview($client->id)->findOrFail($script);
+
+        $highlight = $model->highlights()->create(\App\Http\Controllers\ScriptApprovalBoardController::validateHighlight($request, $model) + [
+            'source' => \App\Models\ScriptHighlight::SOURCE_CLIENT,
+            'user_id' => $request->user()->id,
+        ]);
+
+        return response()->json($highlight->load('user:id,name')->toPayload(), 201);
     }
 
     public function approve(Request $request, int $script): RedirectResponse

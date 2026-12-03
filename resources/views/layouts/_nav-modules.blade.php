@@ -60,6 +60,8 @@
                 // click away from there.
                 $href = match (true) {
                     $module === 'shoots' && Route::has('shoots.calendar') => route('shoots.calendar'),
+                    // Writers start from their desk; "All scripts" is a tab on it.
+                    $module === 'scripts' && Route::has('scripts.desk') => route('scripts.desk'),
                     default => route($module.'.index'),
                 };
             @endphp

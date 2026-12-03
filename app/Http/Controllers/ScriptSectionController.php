@@ -17,6 +17,8 @@ class ScriptSectionController extends Controller
 {
     public function store(Request $request, Script $script): JsonResponse
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+
         $validated = $request->validate([
             'heading' => ['required', 'string', 'max:160'],
             'after' => ['nullable', 'integer'],
@@ -54,12 +56,16 @@ class ScriptSectionController extends Controller
      */
     public function update(Request $request, Script $script, ScriptSection $section): JsonResponse
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+
         $validated = $request->validate([
             'version' => ['required', 'integer', 'min:1'],
             'heading' => ['required', 'string', 'max:160'],
             // Generous, but bounded: DOMDocument on unbounded input is a way
             // to exhaust memory.
             'body' => ['nullable', 'string', 'max:200000'],
+            // Plain text, escaped on output -- direction for the shoot, not prose.
+            'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $affected = ScriptSection::whereKey($section->getKey())
@@ -70,6 +76,7 @@ class ScriptSectionController extends Controller
                 // the allowlist is applied by hand here. This is the only
                 // place that writes a body without going through the model.
                 'body' => Html::sanitise($validated['body'] ?? null),
+                'note' => filled($validated['note'] ?? null) ? trim($validated['note']) : null,
                 'version' => DB::raw('version + 1'),
                 // A query-builder update does not touch timestamps either.
                 'updated_at' => now(),
@@ -91,6 +98,8 @@ class ScriptSectionController extends Controller
 
     public function destroy(Request $request, Script $script, ScriptSection $section): JsonResponse
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+
         $section->delete();
 
         // Close the gap so positions stay contiguous.
@@ -109,6 +118,8 @@ class ScriptSectionController extends Controller
      */
     public function reorder(Request $request, Script $script): JsonResponse
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+
         $validated = $request->validate([
             'order' => ['required', 'array'],
             'order.*' => ['integer'],
@@ -140,6 +151,7 @@ class ScriptSectionController extends Controller
             'id' => $section->id,
             'heading' => $section->heading,
             'body' => $section->body,
+            'note' => $section->note,
             'position' => $section->position,
             'version' => $section->version,
             'savedAt' => now()->toIso8601String(),
@@ -159,6 +171,7 @@ class ScriptSectionController extends Controller
             'current' => [
                 'heading' => $section->heading,
                 'body' => $section->body,
+                'note' => $section->note,
                 'version' => $section->version,
             ],
         ], 409);

@@ -44,7 +44,7 @@ class PublicScriptApprovalController extends Controller
         $client = $this->resolve($token);
 
         $model = Script::pendingClientReview($client->id)
-            ->with(['sections', 'comments', 'writer'])
+            ->with(['sections', 'comments', 'writer', 'highlights'])
             ->findOrFail($script);
 
         return view('client.scripts-public-show', [
@@ -70,6 +70,19 @@ class PublicScriptApprovalController extends Controller
         ]);
 
         return redirect(route('client.scripts.public.show', [$token, $model]).'#comments');
+    }
+
+    public function highlight(Request $request, string $token, int $script): \Illuminate\Http\JsonResponse
+    {
+        $client = $this->resolve($token);
+        $model = Script::pendingClientReview($client->id)->findOrFail($script);
+
+        $highlight = $model->highlights()->create(\App\Http\Controllers\ScriptApprovalBoardController::validateHighlight($request, $model) + [
+            'source' => \App\Models\ScriptHighlight::SOURCE_CLIENT,
+            'author_name' => $client->name,
+        ]);
+
+        return response()->json($highlight->toPayload(), 201);
     }
 
     public function approve(string $token, int $script): RedirectResponse

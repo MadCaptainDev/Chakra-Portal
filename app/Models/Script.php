@@ -92,7 +92,12 @@ class Script extends Model
         'sent_to_client_at' => 'datetime',
         'shot_at' => 'datetime',
         'share_issued_at' => 'datetime',
+        'submitted_at' => 'datetime',
+        'approved_at' => 'datetime',
     ];
+
+    /** Where a writer can still change the words without asking anyone. */
+    public const WRITABLE_STATUSES = [self::STATUS_DRAFT, self::STATUS_WRITING, self::STATUS_CHANGES_REQUIRED];
 
     public function client(): BelongsTo
     {
@@ -163,6 +168,71 @@ class Script extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(ScriptComment::class)->with('user')->oldest();
+    }
+
+    public function highlights(): HasMany
+    {
+        return $this->hasMany(ScriptHighlight::class)->with('user:id,name')->oldest();
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_id');
+    }
+
+    /** Anyone who may approve: admins and the scripts "approve" ability. */
+    public static function isApprover(User $user): bool
+    {
+        return $user->isAdmin() || $user->hasPermission('scripts', 'approve');
+    }
+
+    /**
+     * Writers open and write their own scripts. Approvers and managers can
+     * open any; an unassigned script is anyone's to pick up.
+     */
+    public function canBeWrittenBy(User $user): bool
+    {
+        return self::isApprover($user)
+            || $user->hasPermission('scripts', 'manage')
+            || $this->writer_id === null
+            || in_array($user->id, [$this->writer_id, $this->editor_id, $this->created_by_id], true);
+    }
+
+    public function canSubmitForApproval(): bool
+    {
+        return in_array($this->status, self::WRITABLE_STATUSES, true);
+    }
+
+    public function submitForApproval(): void
+    {
+        $this->forceFill([
+            'status' => self::STATUS_INTERNAL_REVIEW,
+            'submitted_at' => now(),
+            'approved_at' => null,
+            'approved_by_id' => null,
+        ])->save();
+    }
+
+    /** The studio signed it off; next stop is the client. */
+    public function approveByStudio(User $by): void
+    {
+        $this->forceFill([
+            'status' => self::STATUS_READY,
+            'approved_at' => now(),
+            'approved_by_id' => $by->id,
+        ])->save();
+    }
+
+    /** Back to the writer, with the reason on the script's own thread. */
+    public function rejectByStudio(User $by, string $note): void
+    {
+        $this->forceFill([
+            'status' => self::STATUS_CHANGES_REQUIRED,
+            'approved_at' => null,
+            'approved_by_id' => null,
+        ])->save();
+
+        $this->comments()->create(['user_id' => $by->id, 'body' => $note]);
     }
 
     public function scopeOpen(Builder $query): void

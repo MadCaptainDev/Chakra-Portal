@@ -243,7 +243,7 @@
         {{-- ================= RUNNING ================= --}}
         @else
             <div class="mx-auto max-w-sm"
-                 x-data="shootScripts(@js(['shootId' => $shoot->id, 'liveUrl' => route('my.shoots.live', $shoot), 'shareUrl' => route('my.shoots.script-link', [$shoot, 0]), 'liveVersion' => $liveVersion, 'videoIds' => $videos->pluck('id')->all(), 'me' => auth()->user()->name, 'oldSectionLog' => old('section_log', ''), 'scripts' => $scripts, 'oldName' => old('name', ''), 'oldScriptId' => old('script_id')]))">
+                 x-data="shootScripts(@js(['shootId' => $shoot->id, 'liveUrl' => route('my.shoots.live', $shoot), 'shareUrl' => route('my.shoots.script-link', [$shoot, 0]), 'sectionUrl' => route('my.shoots.script-section', [$shoot, 0, 0]), 'liveVersion' => $liveVersion, 'videoIds' => $videos->pluck('id')->all(), 'me' => auth()->user()->name, 'oldSectionLog' => old('section_log', ''), 'scripts' => $scripts, 'oldName' => old('name', ''), 'oldScriptId' => old('script_id')]))">
                 {{-- Live: what changed on another phone or over MCP. --}}
                 <template x-teleport="body">
                     <div x-show="!!notice" x-cloak x-transition.opacity
@@ -375,6 +375,11 @@
                                                         <span>▶</span> <span x-text="log?.sections[i]?.takes ? 'Retake' : 'Start'"></span>
                                                     </button>
                                                 </template>
+                                                <button type="button" @click="editing === i ? doneEditing() : edit(i)" x-show="sec.section_id"
+                                                        class="h-10 shrink-0 rounded-lg px-2.5 text-xs font-semibold"
+                                                        :class="editing === i ? 'bg-amber-400 text-black' : 'bg-white/5 text-white/60'"
+                                                        :aria-label="editing === i ? 'Done editing' : 'Edit this section'"
+                                                        x-text="editing === i ? (editSaving ? 'Saving…' : 'Done') : '✎ Edit'"></button>
                                                 <button type="button" @click="toggleShot(i)" x-show="!isRunning(i)"
                                                         class="h-10 shrink-0 rounded-lg px-2.5 text-xs font-semibold"
                                                         :class="log?.sections[i]?.shot ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-white/40'"
@@ -382,7 +387,15 @@
                                             </div>
                                             <p class="mb-2 text-[11px] text-white/35" x-show="(log?.sections[i]?.takes || 0) > 1"
                                                x-text="(log?.sections[i]?.takes || 0) + ' takes'"></p>
-                                            <div class="leading-snug [&_p]:mb-4" :style="`font-size: ${size}px`" x-html="sec.body"></div>
+                                            {{-- The writer's direction: small, so it never competes with the words. --}}
+                                            <p x-show="sec.note" class="mb-3 whitespace-pre-line border-l-2 border-amber-400/60 pl-2.5 text-sm italic leading-snug text-amber-200/80" x-text="sec.note"></p>
+                                            <div class="leading-snug outline-none [&_p]:mb-4" :data-part="i"
+                                                 :contenteditable="editing === i ? 'true' : 'false'"
+                                                 :class="editing === i ? 'rounded-lg bg-white/5 ring-2 ring-amber-400/60 p-2 -m-2' : ''"
+                                                 @click.stop="editing === i || stop()"
+                                                 @input="editing === i && queueEdit()"
+                                                 @paste.prevent="editing === i && document.execCommand('insertText', false, ($event.clipboardData || window.clipboardData).getData('text/plain'))"
+                                                 :style="`font-size: ${size}px`" x-html="sec.body"></div>
                                         </div>
                                     </template>
                                 </div>

@@ -32,7 +32,8 @@ class AdminNav
             ],
             'Content' => [
                 self::module($user, 'planner', ['content-dashboard.*']),
-                self::module($user, 'scripts', ['scripts.*', 'reel-transcripts.*'], null, [
+                self::module($user, 'scripts', ['scripts.*', 'reel-transcripts.*'], 'scripts.desk', [
+                    self::gated($user, 'scripts.approve', self::link('script-approvals', 'Approvals', 'check-circle', 'scripts.approvals', ['scripts.approvals', 'scripts.review'])),
                     self::link('reel-transcriber', 'Reel Transcriber', 'sparkles', 'reel-transcripts.index', ['reel-transcripts.*']),
                 ]),
                 self::module($user, 'shoots', ['shoots.*', 'equipment.*', 'my.shoots*'], 'shoots.calendar', [

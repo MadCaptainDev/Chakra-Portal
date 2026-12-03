@@ -3,6 +3,12 @@
         <x-page-header :title="$script->title" :eyebrow="'Script #'.$script->id"
                        :subtitle="collect([$script->clientLabel(), $script->campaign])->filter()->implode(' · ') ?: 'No client set'">
             <x-slot name="actions">
+                @if ($script->canSubmitForApproval())
+                    <form method="POST" action="{{ route('scripts.submit', $script) }}">
+                        @csrf
+                        <x-btn type="submit" icon="check">{{ $script->status === \App\Models\Script::STATUS_CHANGES_REQUIRED ? 'Send again for approval' : 'Send for approval' }}</x-btn>
+                    </form>
+                @endif
                 <x-btn :href="route('scripts.show', $script)" variant="secondary" icon="eye">Preview</x-btn>
                 <x-btn :href="route('scripts.index')" variant="secondary">All scripts</x-btn>
             </x-slot>
@@ -13,6 +19,32 @@
          drawer rather than a column beside it: on a phone a sidebar becomes a
          wall of selects above the thing you came here to do. --}}
     <div class="max-w-3xl mx-auto space-y-4" x-data="{ details: false }">
+
+        @include('scripts._tabs')
+
+        {{-- Where this script is in approval, and the one next step. --}}
+        @php $lastNote = $script->comments->last(); $toFix = $script->highlights->whereNull('resolved_at')->count(); @endphp
+        @if ($script->status === \App\Models\Script::STATUS_CHANGES_REQUIRED)
+            <div class="rounded-xl bg-red-500/10 p-4 ring-1 ring-red-400/30">
+                <p class="text-sm font-bold text-red-200">Sent back for changes{{ $toFix ? ' · '.$toFix.' highlighted below' : '' }}</p>
+                @if ($lastNote)
+                    <p class="mt-1 whitespace-pre-line text-sm text-white/85">{{ $lastNote->body }}</p>
+                    <p class="mt-1 text-xs text-brand-100/50">{{ $lastNote->user?->name ?? 'Someone' }} · {{ $lastNote->created_at->diffForHumans() }}</p>
+                @endif
+            </div>
+        @elseif ($script->status === \App\Models\Script::STATUS_INTERNAL_REVIEW)
+            <div class="flex flex-wrap items-center gap-3 rounded-xl bg-amber-400/10 p-4 ring-1 ring-amber-400/30">
+                <p class="flex-1 text-sm text-amber-100"><span class="font-bold">Waiting for approval</span> · sent {{ $script->submitted_at?->diffForHumans() }}. You can still fix typos.</p>
+                @if (\App\Models\Script::isApprover(auth()->user()))
+                    <x-btn :href="route('scripts.review', $script)" size="sm">Review now</x-btn>
+                @endif
+            </div>
+        @elseif (in_array($script->status, [\App\Models\Script::STATUS_READY, \App\Models\Script::STATUS_CLIENT_REVIEW, \App\Models\Script::STATUS_COMPLETED], true))
+            <div class="rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-100 ring-1 ring-emerald-400/30">
+                <span class="font-bold">{{ $script->statusLabel() }}</span>
+                @if ($script->approvedBy) · approved by {{ $script->approvedBy->name }} {{ $script->approved_at?->diffForHumans() }} @endif
+            </div>
+        @endif
 
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">

@@ -226,6 +226,7 @@ Route::middleware('throttle:30,1')->group(function () {
         Route::post('review/{token}/{script}/approve', [PublicScriptApprovalController::class, 'approve'])->name('client.scripts.public.approve');
         Route::post('review/{token}/{script}/request-changes', [PublicScriptApprovalController::class, 'requestChanges'])->name('client.scripts.public.request-changes');
         Route::post('review/{token}/{script}/comment', [PublicScriptApprovalController::class, 'comment'])->name('client.scripts.public.comment');
+        Route::post('review/{token}/{script}/highlights', [PublicScriptApprovalController::class, 'highlight'])->middleware('throttle:60,1')->name('client.scripts.public.highlights');
     });
 
     /*
@@ -432,6 +433,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('my/shoots/{shoot}/videos/{video}', [ShootRunController::class, 'renameVideo'])->name('my.shoots.videos.rename');
     Route::get('my/shoots/{shoot}/live', [ShootRunController::class, 'live'])->name('my.shoots.live');
     Route::post('my/shoots/{shoot}/live-link/{script}', [ShootRunController::class, 'shareScript'])->name('my.shoots.script-link');
+    Route::patch('my/shoots/{shoot}/scripts/{script}/sections/{section}', [ShootRunController::class, 'updateSection'])->whereNumber('section')->name('my.shoots.script-section');
     Route::post('my/shoots/{shoot}/scripts/{script}/hooks', [\App\Http\Controllers\ScriptHookController::class, 'writeOnSet'])->middleware('throttle:12,1')->name('my.shoots.hooks');
     Route::post('my/shoots/{shoot}/scripts/{script}/hooks/use', [\App\Http\Controllers\ScriptHookController::class, 'useOnSet'])->name('my.shoots.hooks.use');
     Route::post('my/shoots/{shoot}/finish', [ShootRunController::class, 'finish'])->name('my.shoots.finish');
@@ -565,7 +567,22 @@ Route::middleware(['auth', 'module:scripts,view'])->scopeBindings()->group(funct
         Route::post('writing/import-keep', [GoogleKeepImportController::class, 'store'])->name('scripts.import-keep.store');
     });
 
+    // Writer desk and the studio's approval board. Before {script}, or
+    // "desk"/"approvals" would bind as a script id.
+    Route::get('writing/desk', [\App\Http\Controllers\WriterDeskController::class, 'index'])->name('scripts.desk');
+    Route::get('writing/desk/{client}', [\App\Http\Controllers\WriterDeskController::class, 'client'])->name('scripts.desk.client');
+    Route::post('writing/desk/{client}', [\App\Http\Controllers\WriterDeskController::class, 'store'])
+        ->middleware('module:scripts,create')->name('scripts.desk.store');
+    Route::get('writing/approvals', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'index'])->name('scripts.approvals');
+    Route::post('writing/approvals/{script}/move', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'move'])->name('scripts.approvals.move');
+
     Route::get('writing/{script}', [ScriptController::class, 'show'])->name('scripts.show');
+    Route::get('writing/{script}/review', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'review'])->name('scripts.review');
+    Route::post('writing/{script}/decide', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'decide'])->name('scripts.decide');
+    Route::post('writing/{script}/submit', [ScriptController::class, 'submit'])
+        ->middleware('module:scripts,edit')->name('scripts.submit');
+    Route::post('writing/{script}/highlights', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'storeHighlight'])->name('scripts.highlights.store');
+    Route::patch('writing/{script}/highlights/{highlight}/resolve', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'resolveHighlight'])->name('scripts.highlights.resolve');
 
     // Hook ideas from Gemini (inside the monthly limit) -- see ScriptHookController.
     Route::post('writing/{script}/hooks', [\App\Http\Controllers\ScriptHookController::class, 'write'])->middleware('throttle:12,1')->name('scripts.hooks');
@@ -703,6 +720,7 @@ Route::middleware(['auth', 'client'])->prefix('client')->name('client.')->group(
     Route::post('scripts/{script}/comment', [ClientScriptApprovalController::class, 'comment'])->name('scripts.comment')->middleware('portal:scripts');
     Route::post('scripts/{script}/approve', [ClientScriptApprovalController::class, 'approve'])->name('scripts.approve')->middleware('portal:scripts');
     Route::post('scripts/{script}/request-changes', [ClientScriptApprovalController::class, 'requestChanges'])->name('scripts.request-changes')->middleware('portal:scripts');
+    Route::post('scripts/{script}/highlights', [ClientScriptApprovalController::class, 'highlight'])->name('scripts.highlights')->middleware(['portal:scripts', 'throttle:60,1']);
 
     /*
      * Proposals the studio has sent, read and commented on inside the

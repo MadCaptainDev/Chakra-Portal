@@ -15,11 +15,15 @@
     | 3. draggable sits on the handle, not the card. A draggable card wrapping
     |    an editable means selecting a sentence starts a drag.
     */
+    $openHighlights = $script->relationLoaded('highlights') ? $script->highlights->whereNull('resolved_at')->groupBy('script_section_id') : collect();
     $sectionData = $script->sections->map(fn ($section) => [
         'id' => $section->id,
         'heading' => $section->heading,
         'body' => $section->body ?? '',
+        'note' => $section->note ?? '',
+        'showNote' => filled($section->note),
         'version' => $section->version,
+        'highlights' => $openHighlights->get($section->id, collect())->map->toPayload()->values(),
     ])->values();
 @endphp
 
@@ -30,6 +34,7 @@
             store: '{{ route('scripts.sections.store', $script) }}',
             reorder: '{{ route('scripts.sections.reorder', $script) }}',
             section: '{{ route('scripts.sections.update', [$script, 0]) }}',
+            resolve: '{{ route('scripts.highlights.resolve', [$script, 0]) }}',
         },
      })"
      @keydown.escape="linkFor = null">
@@ -114,6 +119,43 @@
                              @paste.prevent="pasteAsText($event)"
                              :data-placeholder="'Write the ' + (section.heading || 'section').toLowerCase() + '…'"
                              class="script-block mt-2 w-full min-h-[72px] text-[15px] leading-relaxed text-white focus:outline-none"></div>
+
+                        {{-- The writer's direction for this section: shown small
+                             under the words on the teleprompter, never to the client. --}}
+                        <div class="mt-2">
+                            <button type="button" x-show="! section.showNote" @click="section.showNote = true; $nextTick(() => $el.nextElementSibling.querySelector('textarea').focus())"
+                                    class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-amber-300/80 hover:bg-amber-400/10 hover:text-amber-300">
+                                <x-icon name="plus" class="w-3.5 h-3.5" /> Note for the shoot
+                            </button>
+                            <label x-show="section.showNote" x-cloak class="flex items-start gap-2 rounded-lg bg-amber-400/10 px-3 py-2 ring-1 ring-amber-400/20">
+                                <span class="mt-0.5 shrink-0 text-[10px] font-bold uppercase tracking-wider text-amber-300">Note</span>
+                                <textarea x-model="section.note" @input="queue(section)" rows="1" maxlength="1000"
+                                          x-init="$nextTick(() => { $el.style.height = 'auto'; $el.style.height = $el.scrollHeight + 'px' })"
+                                          @input.debounce.50ms="$el.style.height = 'auto'; $el.style.height = $el.scrollHeight + 'px'"
+                                          placeholder="Tone, action, prop, where to look… (only the team sees this)"
+                                          class="min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-xs leading-relaxed text-amber-100 placeholder:text-amber-200/40 focus:ring-0"></textarea>
+                            </label>
+                        </div>
+
+                        {{-- What reviewers highlighted in this section. --}}
+                        <template x-if="section.highlights && section.highlights.length">
+                            <div class="mt-3 space-y-1.5">
+                                <template x-for="h in section.highlights" :key="h.id">
+                                    <div class="flex items-start gap-2 rounded-lg px-3 py-2 ring-1"
+                                         :class="h.resolved ? 'bg-white/[0.03] ring-white/5 opacity-60' : (h.source === 'client' ? 'bg-sky-400/10 ring-sky-400/25' : 'bg-red-400/10 ring-red-400/25')">
+                                        <div class="min-w-0 flex-1 text-xs">
+                                            <p class="italic text-white/85" :class="h.resolved && 'line-through'" x-text="'“' + h.quote + '”'"></p>
+                                            <p class="mt-0.5 text-white" x-show="h.note" x-text="h.note"></p>
+                                            <p class="mt-0.5 text-[10px] text-brand-100/50" x-text="(h.source === 'client' ? 'Client' : 'Studio') + ' · ' + h.author + ' · ' + h.at"></p>
+                                        </div>
+                                        <button type="button" @click="resolveHighlight(h)"
+                                                class="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold"
+                                                :class="h.resolved ? 'text-brand-100/60 hover:bg-white/10' : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'"
+                                                x-text="h.resolved ? 'Undo' : 'Mark fixed'"></button>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
                     </div>
 
                     {{-- Actions. Move up/down are real buttons and always
@@ -323,6 +365,7 @@
                             version: section.version,
                             heading: section.heading,
                             body: section.body,
+                            note: section.note || null,
                         }),
                     });
 
@@ -375,7 +418,7 @@
                 const response = await this.post(this.urls.store, { heading });
                 if (!response) return;
 
-                this.sections.push({ ...response, conflict: null });
+                this.sections.push({ ...response, note: '', showNote: false, highlights: [], conflict: null });
                 this.newHeading = '';
             },
 
@@ -391,6 +434,14 @@
                 });
 
                 this.sections = this.sections.filter(s => s.id !== section.id);
+            },
+
+            async resolveHighlight(h) {
+                const res = await fetch(this.urls.resolve.replace(/0\/resolve$/, h.id + '/resolve'), {
+                    method: 'PATCH',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                });
+                if (res.ok) h.resolved = (await res.json()).resolved;
             },
 
             move(index, delta) {

@@ -555,7 +555,7 @@ class ShootRunController extends Controller
                 'id' => $s->id,
                 'title' => $s->title,
                 // Changes when the words change, so a phone can tell which script was edited.
-                'rev' => md5($s->title.'|'.$s->sections->map(fn ($sec) => $sec->heading.$sec->body)->implode('|')),
+                'rev' => self::rev($s),
                 'status' => $s->status === Script::STATUS_COMPLETED ? 'Approved' : $s->statusLabel(),
                 // A linked video says where; shot_at covers ones shot before videos were linked.
                 'shot' => $shot->has($s->id) ? ((int) $shot[$s->id] ? 'here' : 'before') : ($s->shot_at ? 'before' : null),
@@ -578,16 +578,31 @@ class ShootRunController extends Controller
     private function parts(Script $script): array
     {
         $sections = $script->sections->reject->isEmpty()->values();
+        // Each part says which section it came from, so a line fixed on set
+        // is saved back into that section (parts of one section are joined).
+        $part = fn ($sec, string $heading, string $body, bool $first = true) => [
+            'heading' => $heading,
+            'body' => $body,
+            'note' => $first ? $sec->note : null,
+            'section_id' => $sec->id,
+            'version' => (int) ($sec->version ?: 1),
+        ];
 
         if ($sections->count() !== 1) {
-            return $sections->map(fn ($sec) => ['heading' => $sec->heading, 'body' => $sec->body])->all();
+            return $sections->map(fn ($sec) => $part($sec, $sec->heading, $sec->body))->all();
         }
 
-        preg_match_all('#<p\b[^>]*>.*?</p>#s', $sections[0]->body, $m);
+        $only = $sections[0];
+        preg_match_all('#<p\b[^>]*>.*?</p>#s', $only->body, $m);
         $paragraphs = array_values(array_filter($m[0], fn ($p) => trim(strip_tags($p)) !== ''));
 
-        if (count($paragraphs) < 2) {
-            return [['heading' => $sections[0]->heading, 'body' => $sections[0]->body]];
+        // Only cut a body that is nothing but paragraphs: joining the parts
+        // back together must give the same words, or an edit on set would
+        // drop a list or a heading.
+        $lossless = preg_replace('/>\s+</', '><', trim($only->body)) === preg_replace('/>\s+</', '><', implode('', $m[0]));
+
+        if (count($paragraphs) < 2 || ! $lossless) {
+            return [$part($only, $only->heading, $only->body)];
         }
 
         $parts = [];
@@ -602,7 +617,48 @@ class ShootRunController extends Controller
             $carry = '';
         }
 
-        return array_map(fn ($body, $i) => ['heading' => 'Part '.($i + 1).' of '.count($parts), 'body' => $body], $parts, array_keys($parts));
+        return array_map(fn ($body, $i) => $part($only, 'Part '.($i + 1).' of '.count($parts), $body, $i === 0), $parts, array_keys($parts));
+    }
+
+    /** Changes when the words (or notes) change, so a phone can tell which script was edited. */
+    private static function rev(Script $s): string
+    {
+        return md5($s->title.'|'.$s->sections->map(fn ($sec) => $sec->heading.$sec->body.$sec->note)->implode('|'));
+    }
+
+    /**
+     * A line fixed in the reader on set. Crew of this shoot only, a script of
+     * the shoot's client only, with the editor's version check: a clash is
+     * answered with the newer copy, never silently merged.
+     */
+    public function updateSection(Request $request, Shoot $shoot, Script $script, int $section): JsonResponse
+    {
+        $this->authoriseCrew($shoot);
+        abort_unless($shoot->client_id && $script->client_id === $shoot->client_id, 404);
+
+        $data = $request->validate([
+            'version' => ['required', 'integer', 'min:1'],
+            'body' => ['nullable', 'string', 'max:200000'],
+        ]);
+        $model = $script->sections()->findOrFail($section);
+
+        $affected = \App\Models\ScriptSection::whereKey($model->id)
+            ->where('version', $data['version'])
+            ->update([
+                'body' => \App\Support\Html::sanitise($data['body'] ?? null),
+                'version' => DB::raw('version + 1'),
+                'updated_at' => now(),
+            ]);
+
+        $model->refresh();
+
+        if ($affected === 0) {
+            return response()->json(['conflict' => true, 'version' => (int) $model->version, 'body' => $model->body], 409);
+        }
+
+        $script->touchEditedBy($request->user());
+
+        return response()->json(['version' => (int) $model->version, 'rev' => self::rev($script->load('sections'))]);
     }
 
     /**

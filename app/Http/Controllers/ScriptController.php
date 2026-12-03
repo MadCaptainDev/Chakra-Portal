@@ -128,10 +128,12 @@ class ScriptController extends Controller
         return back()->with('status', $item ? 'Linked to “'.$item->title.'”.' : 'Notion link removed.');
     }
 
-    public function edit(Script $script): View
+    public function edit(Request $request, Script $script): View
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403, 'This script is assigned to another writer.');
+
         // client.brief.answers feeds the brief drawer beside the editor.
-        $script->load(['sections', 'client.brief.answers', 'lastEditedBy']);
+        $script->load(['sections', 'client.brief.answers', 'lastEditedBy', 'highlights', 'comments']);
 
         return view('scripts.edit', $this->formData($script) + [
             'commonHeadings' => ScriptSection::COMMON_HEADINGS,
@@ -140,6 +142,8 @@ class ScriptController extends Controller
 
     public function update(ScriptRequest $request, Script $script): RedirectResponse
     {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+
         $script->update($request->validated());
 
         return redirect()
@@ -153,6 +157,19 @@ class ScriptController extends Controller
         $script->load(['sections', 'client.brief.answers', 'writer', 'editor', 'lastEditedBy', 'platformTerm', 'scriptTypeTerm', 'languageTerm', 'comments']);
 
         return view('scripts.show', ['script' => $script]);
+    }
+
+    /** The writer is done: it goes on the approval board for the studio to sign off. */
+    public function submit(Request $request, Script $script): RedirectResponse
+    {
+        abort_unless($script->canBeWrittenBy($request->user()), 403);
+        abort_unless($script->canSubmitForApproval(), 422, 'This script is already past writing.');
+        abort_if($script->sections()->get()->every->isEmpty(), 422, 'Write something before sending it for approval.');
+
+        $script->submitForApproval();
+
+        return redirect()->route('scripts.edit', $script)
+            ->with('status', 'Sent for approval. You will see it move on the board.');
     }
 
     /** Turn on the script's live link for the shoot (an existing one is kept). */

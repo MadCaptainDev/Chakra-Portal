@@ -17,6 +17,8 @@
         </x-page-header>
     </x-slot>
 
+    @include('scripts._tabs')
+
     <div class="space-y-4">
 
         {{-- Two counts that answer the only questions worth asking on arrival:

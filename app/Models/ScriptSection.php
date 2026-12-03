@@ -39,6 +39,7 @@ class ScriptSection extends Model
         'script_id',
         'heading',
         'body',
+        'note',
     ];
 
     protected $casts = [

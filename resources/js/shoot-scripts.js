@@ -82,7 +82,7 @@ function logKey(shootId, scriptId) {
     return `shoot-${shootId}-script-${scriptId}`;
 }
 
-export function shootScripts({ shootId, scripts, liveUrl = null, shareUrl = null, liveVersion = '', videoIds = [], me = null, oldName = '', oldScriptId = null, oldSectionLog = '' }) {
+export function shootScripts({ shootId, scripts, liveUrl = null, shareUrl = null, sectionUrl = null, liveVersion = '', videoIds = [], me = null, oldName = '', oldScriptId = null, oldSectionLog = '' }) {
     return {
         shootId,
         scripts,
@@ -105,6 +105,9 @@ export function shootScripts({ shootId, scripts, liveUrl = null, shareUrl = null
         sharing: false,
         wake: null,
         frame: null,
+        editing: null, // index of the part being fixed on set
+        editTimer: null,
+        editSaving: false,
 
         init() {
             if (liveUrl) poller(liveUrl, liveVersion, (data) => this.apply(data));
@@ -122,7 +125,8 @@ export function shootScripts({ shootId, scripts, liveUrl = null, shareUrl = null
             const added = data.scripts.filter((s) => !before.has(s.id));
             this.scripts = data.scripts;
 
-            if (this.reading) {
+            // Never swap the words under someone typing in the reader.
+            if (this.reading && this.editing === null) {
                 const fresh = data.scripts.find((s) => s.id === this.reading.id);
                 if (fresh) {
                     // Same timings, new words: keep each part's log by position.
@@ -194,7 +198,75 @@ export function shootScripts({ shootId, scripts, liveUrl = null, shareUrl = null
                 this.say('Could not make the live link. Check the connection and try again.');
             }
         },
+        // ——— Fixing a line on set ———
+        edit(i) {
+            if (this.editing !== null) this.doneEditing();
+            this.stop();
+            this.editing = i;
+            this.$nextTick(() => {
+                const el = this.$refs.page.querySelector(`[data-part="${i}"]`);
+                el?.focus();
+            });
+        },
+        partEl(i) {
+            return this.$refs.page.querySelector(`[data-part="${i}"]`);
+        },
+        queueEdit() {
+            clearTimeout(this.editTimer);
+            this.editTimer = setTimeout(() => this.saveEdit(), 900);
+        },
+        async doneEditing() {
+            const i = this.editing;
+            if (i === null) return;
+            clearTimeout(this.editTimer);
+            await this.saveEdit();
+            const el = this.partEl(i);
+            if (el && this.reading) this.reading.sections[i].body = el.innerHTML;
+            this.editing = null;
+        },
+        async saveEdit(retry = true) {
+            const i = this.editing;
+            const reading = this.reading; // closing the reader mid-save must not lose the reply
+            if (i === null || !reading || !sectionUrl) return;
+            const part = reading.sections[i];
+            // Parts cut from one section are saved back as that one section.
+            const body = reading.sections
+                .map((p, j) => (p.section_id === part.section_id ? (j === i ? this.partEl(j)?.innerHTML ?? p.body : p.body) : null))
+                .filter((b) => b !== null)
+                .join('');
+            this.editSaving = true;
+            try {
+                const res = await fetch(sectionUrl.replace(/scripts\/0\/sections\/0$/, `scripts/${reading.id}/sections/${part.section_id}`), {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ version: part.version, body }),
+                });
+                const data = await res.json().catch(() => ({}));
+                const setVersion = (v) => reading.sections.forEach((p) => { if (p.section_id === part.section_id) p.version = v; });
+                if (res.status === 409 && retry) {
+                    // On set the newest words win: this phone just typed them.
+                    setVersion(data.version);
+                    this.say('Someone else edited this section too — your version was kept.');
+                    return this.saveEdit(false);
+                }
+                if (!res.ok) throw new Error('save');
+                setVersion(data.version);
+                reading.rev = data.rev;
+                const listed = this.scripts.find((s) => s.id === reading.id);
+                if (listed) listed.rev = data.rev;
+            } catch {
+                this.say('Could not save the edit. It is still on screen — tap Done to try again.');
+            } finally {
+                this.editSaving = false;
+            }
+        },
+
         close() {
+            if (this.editing !== null) this.doneEditing();
             // A running section keeps running: closing to check something
             // is not the same as cutting. Its start is saved.
             this.stop();
