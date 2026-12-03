@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\Script;
 use App\Models\Shoot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,5 +85,32 @@ class ShootIndexTest extends TestCase
         $response->assertSee('Only planned');
         $response->assertDontSee('Already on');
         $response->assertViewHas('columns', fn ($columns) => $columns->keys()->all() === [Shoot::STATUS_PLANNED]);
+    }
+
+    public function test_a_shoot_soon_with_an_unapproved_script_is_badged(): void
+    {
+        Carbon::setTestNow('2026-08-24 10:00');
+
+        $soon = $this->shoot([
+            'title' => 'Flagged shoot',
+            'status' => Shoot::STATUS_CONFIRMED,
+            'starts_at' => Carbon::parse('2026-08-25 09:00'),
+        ]);
+        $script = Script::create(['title' => 'Flagged script', 'status' => Script::STATUS_CLIENT_REVIEW]);
+        $soon->scripts()->attach($script);
+
+        $cleared = $this->shoot([
+            'title' => 'Cleared shoot',
+            'status' => Shoot::STATUS_CONFIRMED,
+            'starts_at' => Carbon::parse('2026-08-25 09:00'),
+        ]);
+        $approved = Script::create(['title' => 'Cleared script', 'status' => Script::STATUS_COMPLETED]);
+        $cleared->scripts()->attach($approved);
+
+        $response = $this->actingAs($this->planner())->get(route('shoots.index'));
+
+        $response->assertOk();
+        $response->assertSee('Script not approved');
+        $response->assertViewHas('scriptApprovalIds', fn ($ids) => $ids->has($soon->id) && ! $ids->has($cleared->id));
     }
 }

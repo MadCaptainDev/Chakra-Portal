@@ -38,6 +38,7 @@ final class NeedsAttention
     {
         return collect([
             ...self::uncrewedShoots(),
+            ...self::unapprovedScripts(),
             ...self::staleInvoices(),
             ...self::clientsGoneQuiet(),
         ]);
@@ -56,6 +57,31 @@ final class NeedsAttention
             ->map(fn (Shoot $shoot) => [
                 'severity' => 'urgent',
                 'title' => 'Nobody crewed: '.$shoot->title,
+                'detail' => trim(($shoot->client?->name ? $shoot->client->name.' — ' : '')
+                    .$shoot->starts_at->diffForHumans().', '.$shoot->starts_at->format('D j M g:i A')),
+                'url' => route('shoots.show', $shoot),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * This close to the shoot, the script should already be approved --
+     * see Shoot::scopeNeedsScriptApproval(). Catches both "nothing
+     * attached" and "attached but still open".
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function unapprovedScripts(): array
+    {
+        return Shoot::query()
+            ->needsScriptApproval()
+            ->with('client')
+            ->orderBy('starts_at')
+            ->get()
+            ->map(fn (Shoot $shoot) => [
+                'severity' => 'urgent',
+                'title' => 'Script not approved: '.$shoot->title,
                 'detail' => trim(($shoot->client?->name ? $shoot->client->name.' — ' : '')
                     .$shoot->starts_at->diffForHumans().', '.$shoot->starts_at->format('D j M g:i A')),
                 'url' => route('shoots.show', $shoot),

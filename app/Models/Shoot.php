@@ -35,6 +35,9 @@ class Shoot extends Model
         self::STATUS_CANCELLED => 'Cancelled',
     ];
 
+    /** Script approval should be done by this many days out, not discovered missing on the day. */
+    public const SCRIPT_APPROVAL_WARNING_DAYS = 2;
+
     /** Crew's tomorrow-evening reminder -- see SeedShootReminderTemplate and SendShootReminders. */
     public const WHATSAPP_TEMPLATE_REMINDER = 'shoot_reminder_v1';
 
@@ -460,5 +463,32 @@ class Shoot extends Model
     public function hasKitProblems(): bool
     {
         return $this->kits->contains(fn (ShootKit $row) => $row->condition !== null);
+    }
+
+    /**
+     * Due soon with nothing the client has signed off on -- either no
+     * script is attached at all, or one is and it's still open
+     * (Script::CLOSED_STATUSES is approved-and-shot or no-longer-needed).
+     *
+     * @see scopeNeedsScriptApproval() for the query-level version used
+     * where loading every shoot's scripts just to filter them would be
+     * wasteful.
+     */
+    public function needsScriptApproval(): bool
+    {
+        return $this->status !== self::STATUS_CANCELLED
+            && $this->starts_at->between(now(), now()->addDays(self::SCRIPT_APPROVAL_WARNING_DAYS))
+            && ($this->scripts->isEmpty()
+                || $this->scripts->contains(fn (Script $script) => ! in_array($script->status, Script::CLOSED_STATUSES, true)));
+    }
+
+    /** Same question as needsScriptApproval(), done in the database instead of per-row. */
+    public function scopeNeedsScriptApproval(Builder $query, int $days = self::SCRIPT_APPROVAL_WARNING_DAYS): void
+    {
+        $query->where('status', '!=', self::STATUS_CANCELLED)
+            ->whereBetween('starts_at', [now(), now()->addDays($days)])
+            ->where(fn (Builder $q) => $q
+                ->whereDoesntHave('scripts')
+                ->orWhereHas('scripts', fn (Builder $s) => $s->whereNotIn('status', Script::CLOSED_STATUSES)));
     }
 }

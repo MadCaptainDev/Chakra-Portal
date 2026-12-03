@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\Invoice;
+use App\Models\Script;
 use App\Models\Shoot;
 use App\Models\TimesheetEntry;
 use App\Models\User;
@@ -169,6 +170,42 @@ class InsightsTest extends TestCase
     public function test_a_shoot_next_month_is_not_todays_problem(): void
     {
         Shoot::create(['title' => 'Zira Shoot', 'starts_at' => now()->addMonth(), 'status' => Shoot::STATUS_CONFIRMED]);
+
+        $this->assertTrue(NeedsAttention::all()->isEmpty());
+    }
+
+    public function test_a_shoot_two_days_out_with_no_script_attached_is_raised(): void
+    {
+        $shoot = Shoot::create(['title' => 'Nova Shoot', 'starts_at' => now()->addDay(), 'status' => Shoot::STATUS_CONFIRMED]);
+        $shoot->crew()->create(['user_id' => User::factory()->create()->id]);
+
+        $this->assertStringContainsString('Script not approved', NeedsAttention::all()->first()['title']);
+    }
+
+    public function test_a_shoot_two_days_out_with_an_unapproved_script_is_raised(): void
+    {
+        $shoot = Shoot::create(['title' => 'Nova Shoot', 'starts_at' => now()->addDay(), 'status' => Shoot::STATUS_CONFIRMED]);
+        $shoot->crew()->create(['user_id' => User::factory()->create()->id]);
+        $script = Script::create(['title' => 'Nova script', 'status' => Script::STATUS_CLIENT_REVIEW]);
+        $shoot->scripts()->attach($script);
+
+        $this->assertStringContainsString('Script not approved', NeedsAttention::all()->first()['title']);
+    }
+
+    public function test_a_shoot_whose_script_is_already_approved_is_not_raised(): void
+    {
+        $shoot = Shoot::create(['title' => 'Nova Shoot', 'starts_at' => now()->addDay(), 'status' => Shoot::STATUS_CONFIRMED]);
+        $shoot->crew()->create(['user_id' => User::factory()->create()->id]);
+        $script = Script::create(['title' => 'Nova script', 'status' => Script::STATUS_COMPLETED]);
+        $shoot->scripts()->attach($script);
+
+        $this->assertTrue(NeedsAttention::all()->isEmpty());
+    }
+
+    public function test_a_shoot_more_than_two_days_out_with_no_script_is_not_yet_a_problem(): void
+    {
+        $shoot = Shoot::create(['title' => 'Nova Shoot', 'starts_at' => now()->addDays(5), 'status' => Shoot::STATUS_CONFIRMED]);
+        $shoot->crew()->create(['user_id' => User::factory()->create()->id]);
 
         $this->assertTrue(NeedsAttention::all()->isEmpty());
     }

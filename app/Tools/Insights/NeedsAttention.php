@@ -25,9 +25,10 @@ class NeedsAttention extends Tool
 
     public function description(): string
     {
-        return 'The studio\'s current problems: shoots in the next 72 hours with nobody crewed, invoices '
-            .'30+ days overdue, and clients who owe money but have gone 60+ days without paying. Each with '
-            .'a severity and a link to fix it in the portal. An empty list means nothing is wrong. '
+        return 'The studio\'s current problems: shoots in the next 72 hours with nobody crewed, shoots in '
+            .'the next 2 days whose script isn\'t client-approved yet, invoices 30+ days overdue, and '
+            .'clients who owe money but have gone 60+ days without paying. Each with a severity and a link '
+            .'to fix it in the portal. An empty list means nothing is wrong. '
             .'USE WHEN asked "what needs my attention", "anything urgent". Read-only.';
     }
 

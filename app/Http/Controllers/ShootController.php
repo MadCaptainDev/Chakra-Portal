@@ -27,7 +27,7 @@ class ShootController extends Controller
         ];
 
         $shoots = Shoot::query()
-            ->with(['client', 'crew.user', 'kits', 'notionShoot.contentItems:id,notion_shoot_id'])
+            ->with(['client', 'crew.user', 'kits', 'scripts:id,status', 'notionShoot.contentItems:id,notion_shoot_id'])
             ->when($filters['q'] !== '', fn ($query) => $query->where(
                 fn ($inner) => $inner
                     ->where('title', 'like', "%{$filters['q']}%")
@@ -88,6 +88,11 @@ class ShootController extends Controller
             // see Shoot::scopeNeedsContentAdded().
             'missingContentCount' => ($missingContentIds = \App\Support\ShootContentCheck::missing()->pluck('id'))->count(),
             'missingContentIds' => $missingContentIds->flip(),
+            // Due within Shoot::SCRIPT_APPROVAL_WARNING_DAYS with nothing
+            // the client has signed off on -- independent of the board's
+            // own filters, like missingContentCount above.
+            'scriptApprovalCount' => ($scriptApprovalIds = Shoot::query()->needsScriptApproval()->pluck('id'))->count(),
+            'scriptApprovalIds' => $scriptApprovalIds->flip(),
         ]);
     }
 

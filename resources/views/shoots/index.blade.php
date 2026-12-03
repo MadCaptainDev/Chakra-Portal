@@ -55,6 +55,12 @@
                          :href="$missingContentCount > 0 ? route('shoots.index', ['past' => 1, 'status' => 'completed']) : null">
                 {{ $missingContentCount > 0 ? "Completed, nothing in Notion yet" : 'All caught up' }}
             </x-stat-card>
+            {{-- Due within Shoot::SCRIPT_APPROVAL_WARNING_DAYS with nothing
+                 the client has signed off on yet. --}}
+            <x-stat-card label="Script not approved" :value="$scriptApprovalCount"
+                         :accent="$scriptApprovalCount > 0 ? 'red' : 'green'" icon="alert">
+                {{ $scriptApprovalCount > 0 ? 'Shooting within 2 days, not signed off' : 'All caught up' }}
+            </x-stat-card>
         </div>
 
         <x-filter-bar>
@@ -157,6 +163,11 @@
                                                     @if ($missingContentIds->has($shoot->id))
                                                         <span title="Completed, but nothing linked in the Reel Planner yet">
                                                             <x-badge status="overdue">Add to Notion</x-badge>
+                                                        </span>
+                                                    @endif
+                                                    @if ($scriptApprovalIds->has($shoot->id))
+                                                        <span title="Shooting soon, but the script isn't approved by the client yet">
+                                                            <x-badge status="overdue">Script not approved</x-badge>
                                                         </span>
                                                     @endif
                                                     @if ($shoot->isFromNotion())
