@@ -124,8 +124,13 @@
             </x-card>
         </div>
 
+        @if ($team->isNotEmpty())
+            @include('partials.setup-checklist', ['setup' => $setup, 'title' => 'Client setup', 'subtitle' => 'One card per client.'])
+        @endif
+
         @if ($team->isEmpty())
             <x-empty-state message="Nobody reports to you yet, so there is no board to read." />
+        @elseif ($total === 0 && $setup->isNotEmpty())
         @elseif ($total === 0)
             <x-empty-state message="Nothing on {{ $day->isToday() ? 'today' : $day->format('D j M') }}{{ $filtering ? ' for this filter' : '' }}." />
         @else

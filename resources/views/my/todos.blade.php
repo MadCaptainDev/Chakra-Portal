@@ -13,8 +13,8 @@
      * you handed somebody else is guaranteed not to be looked at.
      */
     $tabs = [
-        'mine' => ['label' => 'My day', 'count' => $todos->count()],
-        'asked' => ['label' => 'You asked for', 'count' => $assigned->count()],
+        'mine' => ['label' => 'My day', 'count' => $todos->count() + $setup->filter->isOpen()->count()],
+        'asked' => ['label' => 'You asked for', 'count' => $assigned->count() + $setupAsked->filter->isOpen()->count()],
         'later' => ['label' => 'Coming up', 'count' => $later->count()],
     ];
 @endphp
@@ -31,7 +31,7 @@
 
     <div class="space-y-4"
          x-data="{
-             tab: '{{ $assigned->isNotEmpty() && $todos->isEmpty() ? 'asked' : 'mine' }}',
+             tab: '{{ ($assigned->isNotEmpty() || $setupAsked->isNotEmpty()) && $todos->isEmpty() && $setup->isEmpty() ? 'asked' : 'mine' }}',
              adding: {{ $errors->any() && ! old('edit_todo_id') && ! old('ref') ? 'true' : 'false' }},
          }">
         {{-- Sticky, because the day you are looking at is the one thing you
@@ -90,7 +90,10 @@
 
         {{-- ——— My day ——— --}}
         <div x-show="tab === 'mine'" x-cloak x-transition.opacity.duration.200ms class="space-y-4">
-            @if ($todos->isEmpty())
+            @include('partials.setup-checklist', ['setup' => $setup, 'title' => 'Client setup', 'subtitle' => 'Tick an item when it is done; it ticks the client\'s checklist too.'])
+
+            @if ($todos->isEmpty() && $setup->isNotEmpty())
+            @elseif ($todos->isEmpty())
                 <x-empty-state message="Nothing on {{ $day->isToday() ? 'today' : $day->format('D j M') }}.">
                     <x-btn type="button" size="sm" @click="adding = true">Add your first to-do</x-btn>
                 </x-empty-state>
@@ -125,12 +128,16 @@
 
         {{-- ——— You asked for ——— --}}
         <div x-show="tab === 'asked'" x-cloak x-transition.opacity.duration.200ms class="space-y-3">
+            @include('partials.setup-checklist', ['setup' => $setupAsked, 'title' => 'Client setup you assigned'])
+
             @forelse ($assigned as $i => $todo)
                 <div style="--i:{{ $i }}" class="stagger">
                     @include('partials.todo-card', ['todo' => $todo, 'day' => $day, 'editable' => true])
                 </div>
             @empty
-                <x-empty-state message="You have not given anybody a job for this day." />
+                @if ($setupAsked->isEmpty())
+                    <x-empty-state message="You have not given anybody a job for this day." />
+                @endif
             @endforelse
         </div>
 

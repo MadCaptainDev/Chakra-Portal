@@ -35,14 +35,14 @@ class PlannerEditorUpdatesController extends Controller
         $now = now();
 
         $scoped = fn ($q) => $only === null ? $q : $q->whereIn('user_id', $only);
-        $open = $scoped(Todo::query()->whereNull('parent_id'))->whereIn('status', [Todo::STATUS_STARTED, Todo::STATUS_BLOCKED, Todo::STATUS_WAITING])
+        $open = $scoped(Todo::query()->whereNull('parent_id')->notSetup())->whereIn('status', [Todo::STATUS_STARTED, Todo::STATUS_BLOCKED, Todo::STATUS_WAITING])
             ->with(['contentItem:id,venture', 'user:id,name,avatar_path', 'updates'])->get();
         $people = User::query()->whereIn('id', collect($b['editors'])->pluck('user_id')->filter())->get(['id', 'name', 'avatar_path'])->keyBy('id');
         $logo = fn (Todo $t) => PlannerVisuals::client($t->contentItem?->venture ?? $t->venture)['logo_url'] ?? null;
         $find = fn (?string $title, ?string $person) => $open->first(fn (Todo $t) => $t->title === $title && (! $person || $t->user?->name === $person));
 
         $queue = function (bool $ready) use ($scoped, $now, $logo) {
-            return $scoped(Todo::query()->whereNull('parent_id'))->where('status', Todo::STATUS_COMPLETED)->whereNull('posted_at')
+            return $scoped(Todo::query()->whereNull('parent_id')->notSetup())->where('status', Todo::STATUS_COMPLETED)->whereNull('posted_at')
                 ->when($ready, fn ($q) => $q->whereNotNull('ready_at')->orderBy('publish_at'), fn ($q) => $q->whereNull('ready_at')->whereDate('closed_on', '>=', today()->subDays(14))->orderBy('closed_on'))
                 ->with(['user:id,name', 'contentItem:id,venture', 'updates'])->limit(20)->get()
                 ->map(function (Todo $t) use ($ready, $now, $logo) {

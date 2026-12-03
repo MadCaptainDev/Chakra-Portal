@@ -66,6 +66,7 @@ class TodoTrackerController extends Controller
         }
 
         $todos = Todo::whereIn('user_id', $team->pluck('id'))
+            ->notSetup()
             ->onDay($day)
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($venture, fn ($query) => $query->where('venture', $venture))
@@ -86,6 +87,10 @@ class TodoTrackerController extends Controller
             'statuses' => Todo::STATUSES,
             'venture' => $venture,
             'ventureOptions' => $ventureOptions,
+            // Client setup, one checklist per client rather than a card per item.
+            'setup' => $status !== null && ! in_array($status, [Todo::STATUS_WAITING, Todo::STATUS_STARTED, Todo::STATUS_BLOCKED, Todo::STATUS_COMPLETED], true)
+                ? collect()
+                : Todo::setupChecklist($day, fn ($q) => $q->whereIn('user_id', $team->pluck('id'))->when($status, fn ($q) => $q->where('status', $status))),
             /*
              * Counted off the same rows the board renders, so the summary can
              * never disagree with the list under it.

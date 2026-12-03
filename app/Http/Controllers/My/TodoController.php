@@ -35,7 +35,7 @@ class TodoController extends Controller
         $user = $request->user();
         $day = PeriodInput::day($request->query('date'));
 
-        $todos = $this->baseQuery($user->id)->onDay($day)->get();
+        $todos = $this->baseQuery($user->id)->notSetup()->onDay($day)->get();
 
         return view('my.todos', [
             'day' => $day,
@@ -47,6 +47,7 @@ class TodoController extends Controller
              */
             'later' => $this->forBoard(
                 $this->baseQuery($user->id)
+                    ->notSetup()
                     ->open()
                     ->where('starts_on', '>=', $day->copy()->addDay()->toDateString())
                     ->get()
@@ -59,11 +60,19 @@ class TodoController extends Controller
             'assigned' => $this->forBoard(
                 Todo::where('assigned_by_id', $user->id)
                     ->where('user_id', '!=', $user->id)
+                    ->notSetup()
                     ->onDay($day)
                     ->with(['updates.user', 'user', 'reviewer'])
                     ->withCount(['updates as deferrals_count' => fn ($query) => $query->where('action', TodoUpdate::MOVED)])
                     ->get()
             ),
+            /*
+             * Client setup (Google Business Profile, Meta ad account, ...) is
+             * a checklist per client, not one card per item: every open one,
+             * whatever its day, plus what was ticked on this day.
+             */
+            'setup' => Todo::setupChecklist($day, fn ($q) => $q->where('user_id', $user->id)),
+            'setupAsked' => Todo::setupChecklist($day, fn ($q) => $q->where('assigned_by_id', $user->id)->where('user_id', '!=', $user->id)),
             'statuses' => Todo::STATUSES,
             'ventureOptions' => TimesheetVenture::options(),
             // Anyone can be given a job, so the picker is everybody with a login.

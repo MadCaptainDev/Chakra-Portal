@@ -145,7 +145,7 @@ class ClientSetupTest extends TestCase
         $this->get(route('client-setup.index'))->assertOk()->assertSee('Janet')->assertSee('Meta ad account')->assertSee('DM clients');
         $this->get(route('clients.show', $this->client))->assertOk()->assertSee('Mandatory setup')->assertSee('Sanjai Kumar · due tomorrow')->assertSee('Still to do');
         $this->get(route('dashboard'))->assertOk()->assertSee('1 DM client missing mandatory setup');
-        $this->actingAs($this->manager)->get(route('my.todos'))->assertOk()->assertSee('Janet — Meta ad account')->assertSee('open checklist');
+        $this->actingAs($this->manager)->get(route('my.todos'))->assertOk()->assertSee('data-testid="setup-checklist"', false)->assertSee('Janet')->assertSee('Meta ad account')->assertSee('Checklist →');
     }
 
     public function test_only_admins_change_the_list(): void

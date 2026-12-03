@@ -335,6 +335,25 @@ class Todo extends Model
         $query->where(fn (Builder $q) => $q->whereNull('kind')->orWhere('kind', '!=', self::KIND_SETUP));
     }
 
+    /**
+     * Client setup To-dos for the To-dos screens: every open one (whatever
+     * its day -- it stays until done) and the ones finished on $day, with
+     * what the checklist cards need.
+     *
+     * @param  callable(Builder): mixed  $scope  whose
+     * @return \Illuminate\Database\Eloquent\Collection<int, self>
+     */
+    public static function setupChecklist(Carbon $day, callable $scope): \Illuminate\Database\Eloquent\Collection
+    {
+        $query = self::query()->where('kind', self::KIND_SETUP)->whereNotNull('client_id')
+            ->where(fn (Builder $q) => $q->whereIn('status', self::OPEN_STATUSES)
+                ->orWhere(fn (Builder $w) => $w->where('status', self::STATUS_COMPLETED)->whereDate('closed_on', $day->toDateString())))
+            ->with(['client:id,name,display_name', 'setupItem:id,label,sort_order,needs_link', 'user:id,name']);
+        $scope($query);
+
+        return $query->get();
+    }
+
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('status', self::OPEN_STATUSES);

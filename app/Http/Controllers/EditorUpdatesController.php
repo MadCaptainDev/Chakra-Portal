@@ -121,6 +121,7 @@ class EditorUpdatesController extends Controller
 
         $todos = Todo::query()
             ->whereNull('parent_id')
+            ->notSetup()
             ->whereIn('id', $touched->merge($onBoard)->unique()->values())
             ->when($this->only !== null, fn ($q) => $q->whereIn('user_id', $this->only))
             ->with(['user', 'contentItem', 'updates.user', 'corrections.updates.user'])
@@ -145,8 +146,10 @@ class EditorUpdatesController extends Controller
      */
     private function queue(bool $ready): Collection
     {
+        // Client setup To-dos are not videos: they live on To-dos, grouped by client.
         return Todo::query()
             ->whereNull('parent_id')
+            ->notSetup()
             ->where('status', Todo::STATUS_COMPLETED)
             ->whereNull('posted_at')
             ->when($ready,
@@ -165,7 +168,7 @@ class EditorUpdatesController extends Controller
      */
     private function uploadable(User $user): Collection
     {
-        return Todo::query()->whereNull('parent_id')
+        return Todo::query()->whereNull('parent_id')->notSetup()
             ->whereIn('status', [Todo::STATUS_WAITING, Todo::STATUS_STARTED, Todo::STATUS_BLOCKED, Todo::STATUS_COMPLETED])
             ->whereNull('posted_at')
             ->where(fn ($q) => $q->where('user_id', $user->id)->when($this->only === null || count($this->only) > 1,
