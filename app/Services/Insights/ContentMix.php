@@ -5,108 +5,121 @@ namespace App\Services\Insights;
 use App\Models\Client;
 use App\Models\ClientContentTarget;
 use App\Models\Script;
+use App\Models\SocialAccount;
 use App\Models\TaxonomyTerm;
+use App\Services\Instagram\InstagramReportData;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Whether the studio is actually writing the mix it planned, and what it
- * wrote when nobody planned anything.
+ * Per client, not studio-wide: what got written, whether the plan (if any)
+ * was hit, and how the account actually performed in the same window.
  *
- * Two different questions share this screen on purpose. The studio-wide
- * breakdown answers "what have we been making" for every script, tagged or
- * not planned for -- useful on its own, since most of the 462 scripts this
- * shipped with were tagged from their titles, never from a plan. The
- * per-client table only ever answers "did we hit the number we promised",
- * and says nothing about a client with no target set for the period --
- * that is a client nobody has planned for yet, not a client at zero.
+ * The first version of this report summed everything into one studio total,
+ * which answered "what's our overall style mix" but nothing a person
+ * actually asks day to day -- "is Riya's mix working", "did Surya's hit
+ * their plan". Instagram numbers come from the same cached insights the
+ * instagram_performance tool and the Insights screen already read
+ * (InstagramReportData) -- nothing new is synced to build this.
  */
 final class ContentMix
 {
-    /** @return array{styles: Collection, purposes: Collection, clients: Collection} */
-    public static function between(Carbon $from, Carbon $to): array
+    /**
+     * One row per client with any script in the period or a target set for
+     * it. A client with neither simply isn't a row here -- silence, not a
+     * row of zeroes, since there is nothing to say about a client nobody
+     * wrote for or planned for this period.
+     *
+     * @return Collection<int, array{
+     *     client_id: int, name: string, styles: Collection, purposes: Collection,
+     *     on_track: ?bool, instagram: ?array,
+     * }>
+     */
+    public static function between(Carbon $from, Carbon $to): Collection
     {
         $scripts = Script::query()
             ->whereBetween('created_at', [$from, $to])
+            ->whereNotNull('client_id')
             ->get(['id', 'client_id', 'content_style_id', 'content_purpose_id']);
 
-        return [
-            'styles' => self::breakdown($scripts, 'content_style_id', TaxonomyTerm::TYPE_CONTENT_STYLE),
-            'purposes' => self::breakdown($scripts, 'content_purpose_id', TaxonomyTerm::TYPE_CONTENT_PURPOSE),
-            'clients' => self::clientPlans($from, $to, $scripts),
-        ];
-    }
-
-    /** @return Collection<int, array{name: string, count: int}> */
-    private static function breakdown(Collection $scripts, string $column, string $type): Collection
-    {
-        $names = TaxonomyTerm::ofType($type)->pluck('name', 'id');
-
-        return $scripts
-            ->whereNotNull($column)
-            ->countBy($column)
-            ->map(fn (int $count, int $termId) => ['name' => $names->get($termId, 'Unknown'), 'count' => $count])
-            ->values()
-            ->sortByDesc('count')
-            ->values();
-    }
-
-    /**
-     * One row per client that has a target somewhere in the period, each
-     * carrying its purposes' target vs. actual. A month range reads one
-     * row of ClientContentTarget per purpose; a year range sums every
-     * month that has one, so a client only planned for half the year isn't
-     * reported as having missed the other half.
-     *
-     * @return Collection<int, array{client_id: int, name: string, rows: Collection, on_track: bool}>
-     */
-    private static function clientPlans(Carbon $from, Carbon $to, Collection $scripts): Collection
-    {
         $targets = ClientContentTarget::query()
             ->whereBetween('month', [$from->copy()->startOfMonth(), $to->copy()->startOfMonth()])
             ->get();
 
-        if ($targets->isEmpty()) {
+        $clientIds = $scripts->pluck('client_id')->merge($targets->pluck('client_id'))->unique();
+
+        if ($clientIds->isEmpty()) {
             return collect();
         }
 
+        $styleNames = TaxonomyTerm::ofType(TaxonomyTerm::TYPE_CONTENT_STYLE)->pluck('name', 'id');
         $purposeNames = TaxonomyTerm::ofType(TaxonomyTerm::TYPE_CONTENT_PURPOSE)->pluck('name', 'id');
 
-        $actuals = $scripts
-            ->whereNotNull('content_purpose_id')
-            ->whereNotNull('client_id')
-            ->groupBy('client_id')
-            ->map(fn (Collection $group) => $group->countBy('content_purpose_id'));
-
         $clients = Client::query()
-            ->whereIn('id', $targets->pluck('client_id')->unique())
-            ->get(['id', 'name'])
+            ->whereIn('id', $clientIds)
+            ->with(['socialAccounts' => fn ($q) => $q->forPlatform(SocialAccount::PLATFORM_INSTAGRAM)])
+            ->get()
             ->keyBy('id');
 
-        return $targets
-            ->groupBy('client_id')
-            ->map(function (Collection $clientTargets, int $clientId) use ($purposeNames, $actuals, $clients) {
-                $rows = $clientTargets
-                    ->groupBy('content_purpose_id')
-                    ->map(function (Collection $rows, int $purposeId) use ($purposeNames, $actuals, $clientId) {
-                        $target = (int) $rows->sum('target_count');
+        $scriptsByClient = $scripts->groupBy('client_id');
+        $targetsByClient = $targets->groupBy('client_id');
 
-                        return [
-                            'purpose' => $purposeNames->get($purposeId, 'Unknown'),
-                            'target' => $target,
-                            'actual' => (int) ($actuals->get($clientId)?->get($purposeId) ?? 0),
-                        ];
-                    })
-                    ->values();
-
-                return [
-                    'client_id' => $clientId,
-                    'name' => $clients->get($clientId)?->name ?? 'Unknown client',
-                    'rows' => $rows,
-                    'on_track' => $rows->every(fn (array $row) => $row['actual'] >= $row['target']),
-                ];
-            })
-            ->sortBy('name')
+        return $clientIds
+            ->map(fn (int $clientId) => self::row(
+                $clientId, $clients->get($clientId),
+                $scriptsByClient->get($clientId, collect()),
+                $targetsByClient->get($clientId, collect()),
+                $styleNames, $purposeNames, $from, $to,
+            ))
+            // Busiest or best-reaching client first -- a client with neither
+            // a script nor a connected account this period wouldn't be a row
+            // at all, so zero here just means "sort it last", not "ignore".
+            ->sortByDesc(fn (array $row) => $row['instagram']['reach'] ?? 0)
             ->values();
+    }
+
+    /** @return array{client_id: int, name: string, styles: Collection, purposes: Collection, on_track: ?bool, instagram: ?array} */
+    private static function row(
+        int $clientId,
+        ?Client $client,
+        Collection $clientScripts,
+        Collection $clientTargets,
+        Collection $styleNames,
+        Collection $purposeNames,
+        Carbon $from,
+        Carbon $to,
+    ): array {
+        $styles = $clientScripts
+            ->whereNotNull('content_style_id')
+            ->countBy('content_style_id')
+            ->map(fn (int $count, int $id) => ['name' => $styleNames->get($id, 'Unknown'), 'count' => $count])
+            ->sortByDesc('count')
+            ->values();
+
+        $actuals = $clientScripts->whereNotNull('content_purpose_id')->countBy('content_purpose_id');
+
+        // With a target set, the purpose list IS the plan, target alongside
+        // actual. With none, it falls back to a plain count of what was
+        // written -- a client nobody has planned for still shows its mix.
+        $purposes = $clientTargets->isEmpty()
+            ? $actuals->map(fn (int $count, int $id) => ['purpose' => $purposeNames->get($id, 'Unknown'), 'target' => null, 'actual' => $count])->values()
+            : $clientTargets->groupBy('content_purpose_id')
+                ->map(fn (Collection $rows, int $purposeId) => [
+                    'purpose' => $purposeNames->get($purposeId, 'Unknown'),
+                    'target' => (int) $rows->sum('target_count'),
+                    'actual' => (int) ($actuals->get($purposeId) ?? 0),
+                ])
+                ->values();
+
+        $account = $client?->socialAccounts->first();
+
+        return [
+            'client_id' => $clientId,
+            'name' => $client?->name ?? 'Unknown client',
+            'styles' => $styles,
+            'purposes' => $purposes,
+            'on_track' => $clientTargets->isEmpty() ? null : $purposes->every(fn (array $row) => $row['actual'] >= $row['target']),
+            'instagram' => $account ? InstagramReportData::overview($account, $from, $to) : null,
+        ];
     }
 }

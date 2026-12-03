@@ -178,63 +178,85 @@
             @endif
         </x-card>
 
-        {{-- ——— What we're actually writing ——— --}}
-        <x-card padding="md">
-            <x-section-heading
-                title="Content mix"
-                subtitle="What got written this {{ $wholeYear ? 'year' : 'month' }}, and whether each client's plan was hit." />
-
-            <div class="grid gap-6 sm:grid-cols-2">
-                @foreach ([['styles', 'By style'], ['purposes', 'By purpose']] as [$key, $heading])
-                    <div>
-                        <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-2">{{ $heading }}</h3>
-                        @if ($contentMix[$key]->isEmpty())
-                            <p class="text-sm text-brand-100/50">No tagged scripts yet.</p>
-                        @else
-                            @php $topCount = $contentMix[$key]->max('count'); @endphp
-                            <div class="space-y-2">
-                                @foreach ($contentMix[$key] as $row)
-                                    <div class="flex items-center gap-3">
-                                        <span class="w-36 shrink-0 truncate text-sm text-brand-100/80">{{ $row['name'] }}</span>
-                                        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                                            <div class="h-full rounded-full bg-brand-300" style="width: {{ $topCount ? intdiv($row['count'] * 100, $topCount) : 0 }}%"></div>
-                                        </div>
-                                        <span class="w-6 shrink-0 text-right text-sm tabular-nums text-white">{{ $row['count'] }}</span>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @endif
-                    </div>
-                @endforeach
+        {{-- ——— What we're actually writing, per client, against how it performed ——— --}}
+        <x-card class="divide-y divide-white/10">
+            <div class="p-4 sm:p-5">
+                <x-section-heading
+                    title="Content mix"
+                    subtitle="Per client: what got written this {{ $wholeYear ? 'year' : 'month' }}, whether the plan was hit, and how the account did on Instagram over the same period." />
             </div>
 
-            @if ($contentMix['clients']->isNotEmpty())
-                <div class="mt-6 border-t border-white/10 pt-5">
-                    <h3 class="text-xs font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-3">Plan vs. actual, by client</h3>
-                    <div class="divide-y divide-white/5">
-                        @foreach ($contentMix['clients'] as $plan)
-                            <div class="flex items-center gap-4 py-2.5">
-                                <div class="min-w-0 flex-1">
-                                    <p class="text-sm text-white truncate">{{ $plan['name'] }}</p>
-                                    <p class="text-xs text-brand-100/50">
-                                        @foreach ($plan['rows'] as $row)
-                                            {{ $row['purpose'] }}: {{ $row['actual'] }}/{{ $row['target'] }}@unless ($loop->last) · @endunless
-                                        @endforeach
-                                    </p>
-                                </div>
-                                <span @class(['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold',
-                                    'bg-emerald-400/15 text-emerald-300' => $plan['on_track'],
-                                    'bg-amber-400/15 text-amber-300' => ! $plan['on_track']])>
-                                    {{ $plan['on_track'] ? 'On track' : 'Behind' }}
-                                </span>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
+            @if ($contentMix->isEmpty())
+                <p class="p-4 sm:p-5 text-sm text-brand-100/60">No tagged scripts or content plans for this period yet.</p>
             @else
-                <p class="mt-6 text-sm text-brand-100/50 border-t border-white/10 pt-5">
-                    No client has a plan set for this period. Set one from a client's writing desk page.
-                </p>
+                @foreach ($contentMix as $row)
+                    <div class="p-4 sm:p-5">
+                        <div class="flex items-center justify-between gap-3 mb-3">
+                            <h3 class="text-sm font-semibold text-white truncate">{{ $row['name'] }}</h3>
+                            @if (! is_null($row['on_track']))
+                                <span @class(['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                                    'bg-emerald-400/15 text-emerald-300' => $row['on_track'],
+                                    'bg-amber-400/15 text-amber-300' => ! $row['on_track']])>
+                                    {{ $row['on_track'] ? 'On track' : 'Behind' }}
+                                </span>
+                            @endif
+                        </div>
+
+                        <div class="grid gap-5 sm:grid-cols-3">
+                            {{-- Instagram, same window --}}
+                            <div>
+                                <h4 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-2">Instagram</h4>
+                                @if (is_null($row['instagram']))
+                                    <p class="text-sm text-brand-100/40">Not connected</p>
+                                @else
+                                    <dl class="space-y-1 text-sm">
+                                        <div class="flex justify-between"><dt class="text-brand-100/60">Reach</dt><dd class="text-white tabular-nums">{{ number_format($row['instagram']['reach']) }}</dd></div>
+                                        <div class="flex justify-between"><dt class="text-brand-100/60">Views</dt><dd class="text-white tabular-nums">{{ number_format($row['instagram']['views']) }}</dd></div>
+                                        <div class="flex justify-between"><dt class="text-brand-100/60">Engagement</dt><dd class="text-white tabular-nums">{{ number_format($row['instagram']['engagement']) }}</dd></div>
+                                        @if (! is_null($row['instagram']['follower_growth']))
+                                            <div class="flex justify-between"><dt class="text-brand-100/60">Net new followers</dt><dd class="text-white tabular-nums">{{ $row['instagram']['follower_growth'] > 0 ? '+' : '' }}{{ number_format($row['instagram']['follower_growth']) }}</dd></div>
+                                        @endif
+                                    </dl>
+                                @endif
+                            </div>
+
+                            {{-- By style --}}
+                            <div>
+                                <h4 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-2">By style</h4>
+                                @if ($row['styles']->isEmpty())
+                                    <p class="text-sm text-brand-100/40">No tagged scripts.</p>
+                                @else
+                                    <ul class="space-y-1 text-sm">
+                                        @foreach ($row['styles'] as $style)
+                                            <li class="flex justify-between"><span class="text-brand-100/80 truncate">{{ $style['name'] }}</span><span class="text-white tabular-nums shrink-0 ml-2">{{ $style['count'] }}</span></li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
+
+                            {{-- By purpose, target alongside actual when a plan is set --}}
+                            <div>
+                                <h4 class="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/50 mb-2">By purpose</h4>
+                                @if ($row['purposes']->isEmpty())
+                                    <p class="text-sm text-brand-100/40">No tagged scripts.</p>
+                                @else
+                                    <ul class="space-y-1 text-sm">
+                                        @foreach ($row['purposes'] as $purpose)
+                                            <li class="flex justify-between">
+                                                <span class="text-brand-100/80 truncate">{{ $purpose['purpose'] }}</span>
+                                                <span @class(['tabular-nums shrink-0 ml-2',
+                                                    'text-amber-300' => ! is_null($purpose['target']) && $purpose['actual'] < $purpose['target'],
+                                                    'text-white' => is_null($purpose['target']) || $purpose['actual'] >= $purpose['target']])>
+                                                    {{ $purpose['actual'] }}{{ is_null($purpose['target']) ? '' : '/'.$purpose['target'] }}
+                                                </span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
             @endif
         </x-card>
 
