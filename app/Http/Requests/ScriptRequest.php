@@ -47,6 +47,8 @@ class ScriptRequest extends FormRequest
             'platform_id' => ['nullable', $this->term(TaxonomyTerm::TYPE_PLATFORM)],
             'script_type_id' => ['nullable', $this->term(TaxonomyTerm::TYPE_SCRIPT_TYPE)],
             'language_id' => ['nullable', $this->term(TaxonomyTerm::TYPE_LANGUAGE)],
+            'content_style_id' => ['nullable', $this->term(TaxonomyTerm::TYPE_CONTENT_STYLE)],
+            'content_purpose_id' => ['nullable', $this->term(TaxonomyTerm::TYPE_CONTENT_PURPOSE)],
 
             'target_seconds' => ['nullable', 'integer', 'min:1', 'max:36000'],
             'due_on' => ['nullable', 'date'],
@@ -70,6 +72,8 @@ class ScriptRequest extends FormRequest
             'script_type_id' => 'script type',
             'platform_id' => 'platform',
             'language_id' => 'language',
+            'content_style_id' => 'content style',
+            'content_purpose_id' => 'content purpose',
             'target_seconds' => 'target duration',
             'due_on' => 'deadline',
         ];

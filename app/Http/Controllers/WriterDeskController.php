@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\ClientContentTarget;
 use App\Models\Script;
+use App\Models\TaxonomyTerm;
 use App\Services\Notion\NotionScriptImporter;
 use App\Support\ClientReels;
 use Illuminate\Http\RedirectResponse;
@@ -83,7 +85,84 @@ class WriterDeskController extends Controller
             'client' => $client,
             'scripts' => $scripts,
             'reels' => ClientReels::for($client),
+            'contentPlan' => $this->contentPlan($client),
+            'canEditContentPlan' => Script::isApprover($user),
         ]);
+    }
+
+    /**
+     * This month's purposes, each with its target (if one was set) and the
+     * actual count of scripts already written this month for that purpose.
+     * A purpose with no target row simply shows "no plan" -- the mix is a
+     * choice the studio makes per client, not a quota every client gets by
+     * default.
+     *
+     * @return array<int, array{purpose: TaxonomyTerm, target: ?int, actual: int}>
+     */
+    private function contentPlan(Client $client): array
+    {
+        $month = now()->startOfMonth();
+
+        $targets = ClientContentTarget::query()
+            ->where('client_id', $client->id)
+            ->where('month', $month)
+            ->pluck('target_count', 'content_purpose_id');
+
+        $actuals = Script::query()
+            ->where('client_id', $client->id)
+            ->whereNotNull('content_purpose_id')
+            ->where('created_at', '>=', $month)
+            ->where('created_at', '<', $month->copy()->addMonthNoOverflow())
+            ->selectRaw('content_purpose_id, count(*) as total')
+            ->groupBy('content_purpose_id')
+            ->pluck('total', 'content_purpose_id');
+
+        return TaxonomyTerm::ofType(TaxonomyTerm::TYPE_CONTENT_PURPOSE)
+            ->ordered()
+            ->get()
+            ->map(fn (TaxonomyTerm $purpose) => [
+                'purpose' => $purpose,
+                'target' => $targets->has($purpose->id) ? (int) $targets->get($purpose->id) : null,
+                'actual' => (int) $actuals->get($purpose->id, 0),
+            ])
+            ->all();
+    }
+
+    /**
+     * Admins and script approvers set the month's mix; a writer sees it but
+     * cannot change what the studio promised the client.
+     */
+    public function saveContentPlan(Request $request, Client $client): RedirectResponse
+    {
+        abort_unless(Script::isApprover($request->user()), 403);
+
+        $data = $request->validate([
+            'targets' => ['required', 'array'],
+            'targets.*' => ['nullable', 'integer', 'min:0', 'max:999'],
+        ]);
+
+        $month = now()->startOfMonth();
+
+        foreach (TaxonomyTerm::ofType(TaxonomyTerm::TYPE_CONTENT_PURPOSE)->get() as $purpose) {
+            $count = $data['targets'][$purpose->id] ?? null;
+
+            if ($count === null || $count === '') {
+                ClientContentTarget::where('client_id', $client->id)
+                    ->where('month', $month)
+                    ->where('content_purpose_id', $purpose->id)
+                    ->delete();
+
+                continue;
+            }
+
+            ClientContentTarget::updateOrCreate(
+                ['client_id' => $client->id, 'month' => $month, 'content_purpose_id' => $purpose->id],
+                ['target_count' => (int) $count],
+            );
+        }
+
+        return redirect()->route('scripts.desk.client', $client)
+            ->with('status', 'Content plan saved for '.$month->format('F Y').'.');
     }
 
     /** Title in, editor out: the fastest way from an idea to the first line. */

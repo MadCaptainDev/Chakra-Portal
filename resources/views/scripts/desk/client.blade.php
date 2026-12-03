@@ -112,6 +112,54 @@
 
         {{-- Brief: only the answers that change what you write. No contact details. --}}
         <aside class="space-y-4 lg:sticky lg:top-4 lg:self-start">
+            {{-- This month's mix: how many of each purpose, noted while writing -- never mandatory. --}}
+            <x-card class="p-4 sm:p-5">
+                <div class="mb-3">
+                    <h2 class="font-semibold text-white">{{ now()->format('F Y') }} plan</h2>
+                    <p class="text-xs text-brand-100/50">Written so far vs. the mix planned for {{ $client->name }}.</p>
+                </div>
+
+                @if ($canEditContentPlan)
+                    <form method="POST" action="{{ route('scripts.desk.content-plan', $client) }}" class="space-y-3">
+                        @csrf
+                        @foreach ($contentPlan as $row)
+                            <div class="flex items-center gap-3">
+                                <label for="target-{{ $row['purpose']->id }}" class="min-w-0 flex-1 text-sm text-brand-100/80">{{ $row['purpose']->name }}</label>
+                                <span class="shrink-0 text-xs text-brand-100/50">{{ $row['actual'] }} /</span>
+                                <x-text-input id="target-{{ $row['purpose']->id }}" name="targets[{{ $row['purpose']->id }}]" type="number" min="0" max="999"
+                                              class="w-16 shrink-0 text-center" :value="old('targets.'.$row['purpose']->id, $row['target'])" placeholder="—" />
+                            </div>
+                        @endforeach
+                        <x-btn type="submit" size="sm" class="w-full">Save plan</x-btn>
+                    </form>
+                @else
+                    @php $hasPlan = collect($contentPlan)->contains(fn ($row) => $row['target'] !== null || $row['actual'] > 0); @endphp
+                    @if ($hasPlan)
+                        <div class="space-y-3">
+                            @foreach ($contentPlan as $row)
+                                @continue($row['target'] === null && $row['actual'] === 0)
+                                @php
+                                    $target = $row['target'];
+                                    $pct = $target ? min(100, intdiv($row['actual'] * 100, $target)) : 100;
+                                    $over = $target !== null && $row['actual'] > $target;
+                                @endphp
+                                <div>
+                                    <div class="mb-1 flex items-center justify-between text-xs">
+                                        <span class="text-brand-100/70">{{ $row['purpose']->name }}</span>
+                                        <span class="font-semibold {{ $over ? 'text-amber-300' : 'text-white' }}">{{ $row['actual'] }}{{ $target !== null ? ' / '.$target : '' }}</span>
+                                    </div>
+                                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                        <div class="h-full rounded-full {{ $over ? 'bg-amber-400' : 'bg-brand-300' }}" style="width: {{ $pct }}%"></div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-sm text-brand-100/50">No plan set for this month.</p>
+                    @endif
+                @endif
+            </x-card>
+
             <x-card class="p-4 sm:p-5">
                 <div class="mb-3 flex items-center gap-3">
                     @if ($client->logoUrl())

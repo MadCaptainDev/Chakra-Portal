@@ -156,7 +156,7 @@ class ScriptController extends Controller
     /** The read-only render — what a view-only user gets, and what goes on set. */
     public function show(Script $script): View
     {
-        $script->load(['sections', 'client.brief.answers', 'writer', 'editor', 'lastEditedBy', 'platformTerm', 'scriptTypeTerm', 'languageTerm', 'comments']);
+        $script->load(['sections', 'client.brief.answers', 'writer', 'editor', 'lastEditedBy', 'platformTerm', 'scriptTypeTerm', 'languageTerm', 'contentStyleTerm', 'contentPurposeTerm', 'comments']);
 
         return view('scripts.show', ['script' => $script]);
     }
@@ -234,6 +234,8 @@ class ScriptController extends Controller
             'platforms' => TaxonomyTerm::options(TaxonomyTerm::TYPE_PLATFORM, $script->platform_id),
             'scriptTypes' => TaxonomyTerm::options(TaxonomyTerm::TYPE_SCRIPT_TYPE, $script->script_type_id),
             'languages' => TaxonomyTerm::options(TaxonomyTerm::TYPE_LANGUAGE, $script->language_id),
+            'contentStyles' => TaxonomyTerm::options(TaxonomyTerm::TYPE_CONTENT_STYLE, $script->content_style_id),
+            'contentPurposes' => TaxonomyTerm::options(TaxonomyTerm::TYPE_CONTENT_PURPOSE, $script->content_purpose_id),
         ];
     }
 

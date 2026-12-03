@@ -573,6 +573,8 @@ Route::middleware(['auth', 'module:scripts,view'])->scopeBindings()->group(funct
     Route::get('writing/desk/{client}', [\App\Http\Controllers\WriterDeskController::class, 'client'])->name('scripts.desk.client');
     Route::post('writing/desk/{client}', [\App\Http\Controllers\WriterDeskController::class, 'store'])
         ->middleware('module:scripts,create')->name('scripts.desk.store');
+    Route::post('writing/desk/{client}/content-plan', [\App\Http\Controllers\WriterDeskController::class, 'saveContentPlan'])
+        ->name('scripts.desk.content-plan');
     Route::get('writing/approvals', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'index'])->name('scripts.approvals');
     Route::post('writing/approvals/{script}/move', [\App\Http\Controllers\ScriptApprovalBoardController::class, 'move'])->name('scripts.approvals.move');
 

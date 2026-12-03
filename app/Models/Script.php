@@ -61,6 +61,8 @@ class Script extends Model
         'platform_id' => TaxonomyTerm::TYPE_PLATFORM,
         'script_type_id' => TaxonomyTerm::TYPE_SCRIPT_TYPE,
         'language_id' => TaxonomyTerm::TYPE_LANGUAGE,
+        'content_style_id' => TaxonomyTerm::TYPE_CONTENT_STYLE,
+        'content_purpose_id' => TaxonomyTerm::TYPE_CONTENT_PURPOSE,
     ];
 
     /*
@@ -81,6 +83,8 @@ class Script extends Model
         'platform_id',
         'script_type_id',
         'language_id',
+        'content_style_id',
+        'content_purpose_id',
         'target_seconds',
         'due_on',
     ];
@@ -151,6 +155,16 @@ class Script extends Model
     public function languageTerm(): BelongsTo
     {
         return $this->belongsTo(TaxonomyTerm::class, 'language_id');
+    }
+
+    public function contentStyleTerm(): BelongsTo
+    {
+        return $this->belongsTo(TaxonomyTerm::class, 'content_style_id');
+    }
+
+    public function contentPurposeTerm(): BelongsTo
+    {
+        return $this->belongsTo(TaxonomyTerm::class, 'content_purpose_id');
     }
 
     public function sections(): HasMany

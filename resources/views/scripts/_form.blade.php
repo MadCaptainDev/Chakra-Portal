@@ -78,6 +78,8 @@
         ['script_type_id', 'Script type', $scriptTypes],
         ['platform_id', 'Platform', $platforms],
         ['language_id', 'Language', $languages],
+        ['content_style_id', 'Content style', $contentStyles],
+        ['content_purpose_id', 'Content purpose', $contentPurposes],
     ] as [$field, $label, $options])
         <div>
             <x-input-label :for="$field" :value="$label" />

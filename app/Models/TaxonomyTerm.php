@@ -41,6 +41,22 @@ class TaxonomyTerm extends Model
 
     public const TYPE_VENTURE = 'venture';
 
+    /*
+     * Deliberately separate from TYPE_FORMAT: that list is aspect ratio for
+     * the portfolio's cover display (9:16, Carousel, Stills), not the shape
+     * of a script's content. Reusing it would mean "This or That" sitting
+     * next to "9:16 vertical" and PortfolioItem reading it for layout.
+     */
+    public const TYPE_CONTENT_STYLE = 'content_style';
+
+    /*
+     * Deliberately separate from TYPE_OBJECTIVE: that list is the client's
+     * campaign objective (Product launch, Recruitment). This is the studio's
+     * own monthly content mix -- virality vs. ads vs. direct client work --
+     * and is what ClientContentTarget counts against.
+     */
+    public const TYPE_CONTENT_PURPOSE = 'content_purpose';
+
     public const TYPE_CLIENT_COST = 'client_cost_category';
 
     /**
@@ -113,6 +129,16 @@ class TaxonomyTerm extends Model
             'plural' => 'Client costs',
             'hint' => 'Kinds of cost the studio carries for a client and recovers later — ad spend, subscriptions, a model’s fee. Used by Client Advances.',
         ],
+        self::TYPE_CONTENT_STYLE => [
+            'label' => 'Content style',
+            'plural' => 'Content styles',
+            'hint' => 'The shape of the script, not its platform — This or That, Green Flag, Talking Head, Reaction. Optional; note it while writing when it matters.',
+        ],
+        self::TYPE_CONTENT_PURPOSE => [
+            'label' => 'Content purpose',
+            'plural' => 'Content purposes',
+            'hint' => 'Why this piece exists in the month\'s plan — virality, Meta ads, or direct client work. Drives the monthly mix on each client\'s writer-desk page.',
+        ],
     ];
 
     protected $fillable = [
@@ -167,8 +193,15 @@ class TaxonomyTerm extends Model
                 ->where(fn (Builder $query) => $query
                     ->orWhere('platform_id', $this->id)
                     ->orWhere('script_type_id', $this->id)
-                    ->orWhere('language_id', $this->id))
+                    ->orWhere('language_id', $this->id)
+                    ->orWhere('content_style_id', $this->id)
+                    ->orWhere('content_purpose_id', $this->id))
                 ->count()
+            // Monthly client content plans count by purpose; uncounted, the
+            // delete warning would miss a target row pointing at this term.
+            + ($this->type === self::TYPE_CONTENT_PURPOSE
+                ? ClientContentTarget::where('content_purpose_id', $this->id)->count()
+                : 0)
             // The kit register groups by category. Uncounted, deleting "Lens"
             // would report zero uses and null the category on every lens owned.
             + ($this->type === self::TYPE_EQUIPMENT_CATEGORY

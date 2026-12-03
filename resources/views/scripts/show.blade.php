@@ -12,6 +12,8 @@
         'Type' => $script->scriptTypeTerm?->name,
         'Platform' => $script->platformTerm?->name,
         'Language' => $script->languageTerm?->name,
+        'Style' => $script->contentStyleTerm?->name,
+        'Purpose' => $script->contentPurposeTerm?->name,
         'Target' => $script->durationLabel(),
         'Writer' => $script->writer?->name,
         'Editor' => $script->editor?->name,
