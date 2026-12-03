@@ -4,63 +4,58 @@ namespace App\Services;
 
 use App\Models\Shoot;
 use App\Models\User;
-use Illuminate\Support\Facades\Log;
-use RuntimeException;
+use App\Models\WhatsappAutomation;
+use App\Models\WhatsappAutomationLog;
+use App\Services\WhatsappAutomation\Recipients;
+use App\Services\WhatsappAutomation\StaffAlert;
 
 /**
- * "The crew are on location", on WhatsApp, to everyone who can see shoots --
- * the producers chasing the day -- except the person who tapped it, who
- * already knows.
+ * "The crew are on location", on WhatsApp, to the people chosen on the
+ * "Crew reached location" card of /whatsapp-automations (admins by
+ * default) -- never to the person who tapped, who already knows.
  *
- * Template-only (Shoot::WHATSAPP_TEMPLATE_REACHED): a free-form message only
- * arrives inside the 24-hour window, and most staff never message the
- * portal number. Same rules as SendMissingContentAlerts: nobody without a
- * phone, and one bad number or an unapproved template is logged, never
- * thrown -- the crew member's tap must not fail because a producer's
- * number did.
+ * Inside someone's 24-hour window the card's own text goes; outside it the
+ * approved template Shoot::WHATSAPP_TEMPLATE_REACHED. One bad number or an
+ * unapproved template is logged, never thrown -- the crew member's tap must
+ * not fail because a producer's number did.
  */
 final class ShootReachedAlert
 {
     public static function send(Shoot $shoot, User $reachedBy): int
     {
-        $shoot->loadMissing('client');
+        $automation = WhatsappAutomation::for(WhatsappAutomation::SHOOT_REACHED);
 
-        $recipients = User::canSee('shoots')
-            ->whereKeyNot($reachedBy->id)
-            ->whereNotNull('phone')
-            ->where('phone', '!=', '')
-            ->get()
-            // The tapper already knows, on whichever account shares their phone too.
-            ->reject(fn (User $user) => filled($reachedBy->phone)
-                && WhatsappSender::normalise((string) $user->phone) === WhatsappSender::normalise((string) $reachedBy->phone));
-
-        $recipients = WhatsappSender::onePerPhone($recipients);
-
-        $where = $shoot->location ?: ($shoot->client?->name ?? 'no location set');
-        $sent = 0;
-
-        foreach ($recipients as $recipient) {
-            try {
-                WhatsappSender::make()->sendTemplate(
-                    to: $recipient->phone,
-                    template: Shoot::WHATSAPP_TEMPLATE_REACHED,
-                    bodyParameters: [
-                        $reachedBy->name,
-                        $shoot->title,
-                        $where,
-                        ($shoot->reached_at ?? now())->format('g:i A'),
-                    ],
-                );
-                $sent++;
-            } catch (RuntimeException $e) {
-                Log::error('Shoot reached WhatsApp alert failed.', [
-                    'shoot_id' => $shoot->id,
-                    'user_id' => $recipient->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+        if (! $automation->enabled) {
+            return 0;
         }
 
-        return $sent;
+        $shoot->loadMissing('client');
+
+        $where = $shoot->location ?: ($shoot->client?->name ?? 'no location set');
+        $time = ($shoot->reached_at ?? now())->format('g:i A');
+
+        $text = WhatsappAutomation::render($automation->messageText(), [
+            'crew' => $reachedBy->name,
+            'shoot' => $shoot->title,
+            'client' => $shoot->client?->name ?? '',
+            'location' => $where,
+            'time' => $time,
+        ]);
+
+        $result = StaffAlert::send(
+            Recipients::for($automation, $shoot),
+            $text,
+            [Shoot::WHATSAPP_TEMPLATE_REACHED, [$reachedBy->name, $shoot->title, $where, $time]],
+            except: $reachedBy,
+        );
+
+        WhatsappAutomationLog::create([
+            'automation' => WhatsappAutomation::SHOOT_REACHED,
+            'outcome' => WhatsappAutomationLog::outcomeOf($result['ok'], $result['failed']),
+            'shoot_id' => $shoot->id,
+            'actions' => $result['actions'],
+        ]);
+
+        return $result['ok'];
     }
 }

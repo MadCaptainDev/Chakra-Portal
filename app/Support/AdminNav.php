@@ -61,6 +61,7 @@ class AdminNav
                     self::link('wa-templates', 'Templates', 'document', 'whatsapp-crm.templates.index', ['whatsapp-crm.templates.*']),
                     self::link('wa-flows', 'Automations', 'sparkles', 'whatsapp-crm.flows.index', ['whatsapp-crm.flows.*']),
                     self::link('wa-sessions', 'Sessions', 'clipboard-list', 'whatsapp-crm.flow-sessions.index', ['whatsapp-crm.flow-sessions.*']),
+                    $user->isAdmin() ? self::link('wa-automations', 'Alerts & auto-replies', 'bell', 'whatsapp-automations.index', ['whatsapp-automations.*']) : null,
                 ], 'WhatsApp'),
             ],
             'Money' => [
@@ -81,7 +82,7 @@ class AdminNav
                     self::gated($user, 'saas-products.manage', self::link('saas-api', 'SaaS API', 'globe', 'developer.saas-api', ['developer.saas-api'])),
                 ]),
                 self::module($user, 'developer'),
-                self::link('settings', 'Settings', 'cog', 'settings.edit', ['settings.*', 'whatsapp.*', 'instagram-settings.*', 'notion.*', 'push.*', 'competitor-settings.*', 'content-accounts.*', 'brief-questions.*', 'invoice-template.*']),
+                self::link('settings', 'Settings', 'cog', 'settings.edit', ['settings.*', 'whatsapp.*', 'whatsapp-automations.*', 'instagram-settings.*', 'notion.*', 'push.*', 'competitor-settings.*', 'content-accounts.*', 'brief-questions.*', 'invoice-template.*']),
             ],
         ];
 

@@ -87,6 +87,11 @@ class SendMissingContentAlerts extends Command
      */
     private function sendWhatsapp(Shoot $shoot, Collection $recipients): void
     {
+        // Switch on the /whatsapp-automations card; push is unaffected.
+        if (! \App\Models\WhatsappAutomation::isOn(\App\Models\WhatsappAutomation::SHOOT_CONTENT_MISSING)) {
+            return;
+        }
+
         foreach (WhatsappSender::onePerPhone($recipients) as $recipient) {
             if (blank($recipient->phone)) {
                 continue;

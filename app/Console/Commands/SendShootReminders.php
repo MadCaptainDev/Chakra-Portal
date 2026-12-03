@@ -69,6 +69,11 @@ class SendShootReminders extends Command
      */
     private function sendWhatsapp(Shoot $shoot, ShootCrew $crew): void
     {
+        // Switch on the /whatsapp-automations card; push is unaffected.
+        if (! \App\Models\WhatsappAutomation::isOn(\App\Models\WhatsappAutomation::SHOOT_REMINDER)) {
+            return;
+        }
+
         if (! $crew->user || blank($crew->user->phone)) {
             return;
         }

@@ -1641,6 +1641,13 @@ Route::middleware(['auth', 'admin', 'recurring.catchup', 'recognitions.catchup',
     Route::put('whatsapp', [WhatsappSettingController::class, 'update'])->name('whatsapp.update');
     Route::post('whatsapp/rotate-token', [WhatsappSettingController::class, 'rotate'])->name('whatsapp.rotate');
 
+    // WhatsApp automations: on/off, recipients and wording for each alert
+    // the portal sends by itself, plus the log of what they did.
+    Route::get('whatsapp-automations', [\App\Http\Controllers\WhatsappAutomationController::class, 'index'])->name('whatsapp-automations.index');
+    Route::put('whatsapp-automations/{key}', [\App\Http\Controllers\WhatsappAutomationController::class, 'update'])->name('whatsapp-automations.update');
+    Route::post('whatsapp-automations/{key}/test', [\App\Http\Controllers\WhatsappAutomationController::class, 'test'])
+        ->middleware('throttle:10,1')->name('whatsapp-automations.test');
+
     /*
      * The brand brief question list. Admin-only alongside Settings: adding a
      * question changes what every client of the studio is asked, which is not

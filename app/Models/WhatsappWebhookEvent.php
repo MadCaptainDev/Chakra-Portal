@@ -129,6 +129,11 @@ class WhatsappWebhookEvent extends Model
                         Arr::get($status, 'status'),
                         WhatsappSendLog::explain(Arr::get($status, 'errors', [])),
                     );
+                    WhatsappAutomationLog::applyStatus(
+                        Arr::get($status, 'id'),
+                        Arr::get($status, 'status'),
+                        WhatsappSendLog::explain(Arr::get($status, 'errors', [])),
+                    );
 
                     $stored += self::store([
                         'object' => $object,

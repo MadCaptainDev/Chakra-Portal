@@ -45,7 +45,8 @@ class WhatsappSender
         string $template,
         string $language = 'en_US',
         array $bodyParameters = [],
-        ?string $buttonUrlParameter = null
+        ?string $buttonUrlParameter = null,
+        array $quickReplyPayloads = [],
     ): array {
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -75,6 +76,18 @@ class WhatsappSender
                 'sub_type' => 'url',
                 'index' => '0',
                 'parameters' => [['type' => 'text', 'text' => $buttonUrlParameter]],
+            ];
+        }
+
+        // A QUICK_REPLY button's payload comes back on the webhook when it is
+        // tapped (message type "button", button.payload) -- the only way to
+        // know which shoot a tapped "Confirm" was about.
+        foreach (array_values($quickReplyPayloads) as $index => $replyPayload) {
+            $components[] = [
+                'type' => 'button',
+                'sub_type' => 'quick_reply',
+                'index' => (string) $index,
+                'parameters' => [['type' => 'payload', 'payload' => $replyPayload]],
             ];
         }
 
@@ -222,6 +235,40 @@ class WhatsappSender
             'type' => 'interactive',
             'interactive' => $interactive,
         ], summary: $summary);
+    }
+
+    /**
+     * Up to three tappable reply buttons under a message. Free-form, so the
+     * 24-hour window applies exactly as for sendText(). Each button's id
+     * comes back on the webhook as interactive.button_reply.id.
+     *
+     * @param  array<int, array{id: string, title: string}>  $buttons
+     * @return array{wamid: string|null, response: array<string, mixed>}
+     */
+    public function sendButtons(string $to, string $body, array $buttons): array
+    {
+        $buttons = array_slice(array_values(array_filter(
+            $buttons,
+            fn ($b) => filled($b['id'] ?? null) && filled(trim((string) ($b['title'] ?? '')))
+        )), 0, 3);
+
+        if ($buttons === []) {
+            return $this->sendText($to, $body);
+        }
+
+        return $this->send([
+            'messaging_product' => 'whatsapp',
+            'to' => self::normalise($to),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'button',
+                'body' => ['text' => self::clamp($body, 1024)],
+                'action' => ['buttons' => array_map(fn ($b) => [
+                    'type' => 'reply',
+                    'reply' => ['id' => self::clamp((string) $b['id'], 256), 'title' => self::clamp(trim((string) $b['title']), 20)],
+                ], $buttons)],
+            ],
+        ], summary: $body."\n\n[Buttons: ".implode(', ', array_map(fn ($b) => trim((string) $b['title']), $buttons)).']');
     }
 
     /**

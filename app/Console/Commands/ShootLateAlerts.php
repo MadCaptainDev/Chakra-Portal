@@ -4,12 +4,12 @@ namespace App\Console\Commands;
 
 use App\Models\Shoot;
 use App\Models\ShootEvent;
-use App\Models\User;
+use App\Models\WhatsappAutomation;
+use App\Models\WhatsappAutomationLog;
 use App\Notifications\ShootRunningLate;
-use App\Services\WhatsappSender;
-use App\Support\WhatsappServiceWindow;
+use App\Services\WhatsappAutomation\Recipients;
+use App\Services\WhatsappAutomation\StaffAlert;
 use Illuminate\Console\Command;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -24,9 +24,9 @@ use Throwable;
  *   footage  wrapped hours ago and the footage is not on a drive
  *   kit      kit still out late in the evening of the shoot's day
  *
- * Push and the in-app inbox always. WhatsApp only as a plain message to
- * admins whose 24-hour window is open -- there is no approved template for
- * these yet, and a free-form message outside the window is refused by Meta.
+ * Who hears, and whether at all, is the "Shoot running late" card on
+ * /whatsapp-automations: push and the bell always, WhatsApp as a message
+ * inside the 24-hour window and the portal_alert_v1 template outside it.
  *
  * Thresholds live in config/shoots.php. Scheduled every five minutes.
  */
@@ -38,7 +38,14 @@ class ShootLateAlerts extends Command
 
     public function handle(): int
     {
-        $admins = User::query()->where('role', User::ROLE_ADMIN)->get();
+        $automation = WhatsappAutomation::for(WhatsappAutomation::SHOOT_LATE);
+
+        if (! $automation->enabled) {
+            $this->info('Late alerts are switched off on WhatsApp automations.');
+
+            return self::SUCCESS;
+        }
+
         $sent = 0;
 
         foreach ($this->late() as [$shoot, $kind, $column, $message]) {
@@ -48,7 +55,7 @@ class ShootLateAlerts extends Command
             }
 
             ShootEvent::record($shoot, null, ShootEvent::LATE_ALERT, $message, ['kind' => $kind]);
-            $this->tell($admins, $shoot, $kind, $message);
+            $this->tell($automation, $shoot, $kind, $message);
             $this->line("{$kind}: {$shoot->title}");
             $sent++;
         }
@@ -112,25 +119,36 @@ class ShootLateAlerts extends Command
         return $late;
     }
 
-    /** @param  Collection<int, User>  $admins */
-    private function tell(Collection $admins, Shoot $shoot, string $kind, string $message): void
+    /**
+     * Push + bell and WhatsApp to whoever the "Shoot running late" card names
+     * (admins by default). WhatsApp is the card's text inside someone's 24h
+     * window and the generic portal_alert_v1 template outside it.
+     */
+    private function tell(WhatsappAutomation $automation, Shoot $shoot, string $kind, string $message): void
     {
+        $users = Recipients::for($automation, $shoot);
+
         try {
-            Notification::send($admins, new ShootRunningLate($shoot, $kind, $message));
+            Notification::send($users, new ShootRunningLate($shoot, $kind, $message));
         } catch (Throwable $e) {
             Log::warning('Shoot late alert push failed.', ['shoot_id' => $shoot->id, 'error' => $e->getMessage()]);
         }
 
-        $withPhone = $admins->filter(fn (User $u) => filled($u->phone));
+        $text = WhatsappAutomation::render($automation->messageText(), [
+            'alert' => $message,
+            'shoot' => $shoot->title,
+            'client' => $shoot->client?->name ?? '',
+            'link' => route('shoots.show', $shoot),
+        ]);
 
-        foreach (WhatsappSender::onePerPhone($withPhone) as $admin) {
-            try {
-                if (WhatsappServiceWindow::isOpen((string) $admin->phone)) {
-                    WhatsappSender::make()->sendText($admin->phone, $message."\n".route('shoots.show', $shoot));
-                }
-            } catch (Throwable $e) {
-                Log::warning('Shoot late alert WhatsApp failed.', ['shoot_id' => $shoot->id, 'user_id' => $admin->id, 'error' => $e->getMessage()]);
-            }
-        }
+        $result = StaffAlert::send($users, $text);
+
+        WhatsappAutomationLog::create([
+            'automation' => WhatsappAutomation::SHOOT_LATE,
+            'outcome' => WhatsappAutomationLog::outcomeOf($result['ok'], $result['failed']),
+            'shoot_id' => $shoot->id,
+            'actions' => array_merge(['Bell + push: '.($users->pluck('name')->implode(', ') ?: 'nobody')], $result['actions']),
+            'meta' => ['kind' => $kind, 'message' => $message],
+        ]);
     }
 }

@@ -103,6 +103,11 @@ class Shoot extends Model
                 ShootEvent::record($shoot, auth()->user(), ShootEvent::CANCELLED);
             }
 
+            // Became Planned/Confirmed: the client hears about it (if switched on).
+            if ($shoot->wasChanged('status')) {
+                \App\Services\WhatsappAutomation\ShootBookedMessage::queue($shoot);
+            }
+
             // A portal change to what Notion shows goes to its page too.
             if ($shoot->wasChanged(['title', 'starts_at', 'ends_at', 'location', 'client_id', 'status'])
                 && ! \App\Services\Notion\NotionShootWriter::muted()) {
@@ -113,6 +118,8 @@ class Shoot extends Model
 
         // Booked in the portal: made in Notion too, so the import never adds a second copy.
         static::created(function (Shoot $shoot) {
+            \App\Services\WhatsappAutomation\ShootBookedMessage::queue($shoot);
+
             if (! $shoot->notion_shoot_id && ! \App\Services\Notion\NotionShootWriter::muted()) {
                 $fresh = $shoot->withoutRelations();
                 \Illuminate\Support\defer(fn () => \App\Services\Notion\NotionShootWriter::create($fresh->fresh()));

@@ -24,6 +24,7 @@
         $settingsTabs = [
             'settings.edit' => 'Company',
             'whatsapp.edit' => 'WhatsApp',
+            'whatsapp-automations.index' => 'WhatsApp alerts',
             'instagram-settings.edit' => 'Instagram',
             'notion.edit' => 'Notion',
             'ai.edit' => 'Assistant',

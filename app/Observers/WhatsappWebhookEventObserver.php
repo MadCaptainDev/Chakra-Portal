@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\WhatsappContact;
 use App\Models\WhatsappConversation;
 use App\Models\WhatsappWebhookEvent;
+use App\Services\WhatsappAutomation\InboundAutomations;
 use App\Services\WhatsappFlow\FlowEngine;
 use App\Services\WhatsappMedia;
 use Illuminate\Support\Facades\Log;
@@ -31,6 +32,10 @@ class WhatsappWebhookEventObserver
         if (! in_array($event->type, [WhatsappWebhookEvent::TYPE_MESSAGE, WhatsappWebhookEvent::TYPE_OUTGOING], true)) {
             return;
         }
+
+        // Asked before the conversation below exists, or everyone is known.
+        $stranger = $event->type === WhatsappWebhookEvent::TYPE_MESSAGE
+            && $this->safely(fn () => InboundAutomations::isStranger((string) $event->wa_id), false);
 
         $conversation = WhatsappConversation::updateOrCreate(
             ['wa_id' => $event->wa_id],
@@ -73,6 +78,12 @@ class WhatsappWebhookEventObserver
             // logs and swallows the same way
             // WhatsappWebhookController::receive()'s own catch block does,
             // rather than letting anything unwind past here.
+            // A client answering a shoot announcement is not a menu choice:
+            // it goes on the shoot, and the flow engine never sees it.
+            if ($this->safely(fn () => InboundAutomations::shootReply($event), false)) {
+                return;
+            }
+
             try {
                 app(FlowEngine::class)->handleInbound($event);
             } catch (Throwable $e) {
@@ -81,6 +92,22 @@ class WhatsappWebhookEventObserver
                     'event_id' => $event->id,
                 ]);
             }
+
+            if ($stranger) {
+                $this->safely(fn () => InboundAutomations::newContact($event), null);
+            }
+        }
+    }
+
+    /** Runs an automation step without ever letting it break the webhook's 200. */
+    private function safely(callable $work, mixed $fallback): mixed
+    {
+        try {
+            return $work();
+        } catch (Throwable $e) {
+            Log::error('WhatsApp automation step failed.', ['error' => $e->getMessage()]);
+
+            return $fallback;
         }
     }
 

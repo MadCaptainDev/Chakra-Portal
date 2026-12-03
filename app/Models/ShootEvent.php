@@ -50,8 +50,16 @@ class ShootEvent extends Model
     /** Shooting together: the crew moved to this brand (meta: from_shoot_id). */
     public const FOCUS = 'focus';
 
+    /** The client was sent (or could not be sent) the shoot announcement on WhatsApp (meta: status, outcome). */
+    public const CLIENT_MESSAGED = 'client_messaged';
+
+    /** The client answered it -- a tapped button or a reply (meta: choice, wa_id). */
+    public const CLIENT_REPLY = 'client_reply';
+
     /** @var array<string, string> */
     public const LABELS = [
+        self::CLIENT_MESSAGED => 'Client told on WhatsApp',
+        self::CLIENT_REPLY => 'Client replied',
         self::FOCUS => 'Now shooting',
         self::KIT_PICKED => 'Kit picked up',
         self::KIT_WAIVED => 'Left without kit check',
@@ -72,6 +80,8 @@ class ShootEvent extends Model
 
     /** Tailwind text colours for the timeline dot and label. */
     public const TONES = [
+        self::CLIENT_MESSAGED => 'text-emerald-200',
+        self::CLIENT_REPLY => 'text-sky-200',
         self::FOCUS => 'text-pink-300',
         self::KIT_PICKED => 'text-violet-300',
         self::KIT_WAIVED => 'text-amber-300',
