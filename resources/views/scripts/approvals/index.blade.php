@@ -5,7 +5,6 @@
         'changes' => ['dot' => 'bg-red-400', 'ring' => 'ring-red-400/50'],
         'approved' => ['dot' => 'bg-emerald-400', 'ring' => 'ring-emerald-400/50'],
         'client' => ['dot' => 'bg-sky-400', 'ring' => 'ring-sky-400/50'],
-        'done' => ['dot' => 'bg-emerald-300/60', 'ring' => 'ring-emerald-300/30'],
     ];
     $columnData = $columns->map(fn ($c) => ['key' => $c['key'], 'label' => $c['label'], 'cards' => $c['cards']->all()])->all();
 @endphp
@@ -42,7 +41,7 @@
         <p x-show="toast" x-cloak x-text="toast" class="rounded-lg bg-white/10 px-4 py-2.5 text-sm" role="status"></p>
 
         <div class="-mx-4 overflow-x-auto pb-4 sm:mx-0">
-            <div class="flex gap-3 px-4 sm:px-0" style="min-width: max(100%, 1500px)">
+            <div class="flex gap-3 px-4 sm:px-0" style="min-width: max(100%, 1300px)">
                 @foreach ($columns as $column)
                     <section class="flex w-[250px] shrink-0 flex-col xl:flex-1"
                              @dragover.prevent="over = '{{ $column['key'] }}'"
@@ -86,7 +85,7 @@
                                         <select @change="move(card, $event.target.value); $event.target.value = ''" aria-label="Move card"
                                                 class="h-7 w-24 rounded-md border-0 bg-white/10 py-0 pl-2 pr-6 text-xs text-white focus:ring-1 focus:ring-amber-400">
                                             <option value="">Move…</option>
-                                            <template x-for="c in columns.filter(c => c.key !== where(card.id) && c.key !== 'done')" :key="c.key">
+                                            <template x-for="c in columns.filter(c => c.key !== where(card.id))" :key="c.key">
                                                 <option :value="c.key" x-text="c.label"></option>
                                             </template>
                                         </select>
@@ -143,7 +142,6 @@
                 },
                 move(card, to) {
                     if (!to || this.where(card.id) === to) return;
-                    if (to === 'done') { this.say('Only the client can give the final approval.'); return; }
                     if (to === 'changes') { this.rejecting = card; this.reason = ''; this.$nextTick(() => this.$refs.reason?.focus()); return; }
                     this.send(card, to, null);
                 },

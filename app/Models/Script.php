@@ -198,6 +198,27 @@ class Script extends Model
             || in_array($user->id, [$this->writer_id, $this->editor_id, $this->created_by_id], true);
     }
 
+    /**
+     * A script whose reel is Published in the Reel Planner, or that has been
+     * shot, was approved by everyone -- it counts as client AND studio
+     * approved, and drops off the desk and the approval board. Two bulk
+     * UPDATEs, cheap enough to run whenever those screens open (the
+     * scheduler cannot be relied on to do it).
+     */
+    public static function syncPublished(): void
+    {
+        static::query()
+            ->whereNotIn('status', self::CLOSED_STATUSES)
+            ->where(fn (Builder $q) => $q->whereNotNull('shot_at')
+                ->orWhereHas('contentItem', fn (Builder $c) => $c->where('status', 'Published')))
+            ->update(['status' => self::STATUS_COMPLETED]);
+
+        static::query()
+            ->where('status', self::STATUS_COMPLETED)
+            ->whereNull('approved_at')
+            ->update(['approved_at' => \Illuminate\Support\Facades\DB::raw('COALESCE(shot_at, updated_at)')]);
+    }
+
     public function canSubmitForApproval(): bool
     {
         return in_array($this->status, self::WRITABLE_STATUSES, true);
@@ -378,7 +399,8 @@ class Script extends Model
     /** The client signed off in their own portal -- nothing left but delivery. */
     public function approveByClient(): void
     {
-        $this->forceFill(['status' => self::STATUS_COMPLETED])->save();
+        // The client's yes implies the studio's: it only reached them approved.
+        $this->forceFill(['status' => self::STATUS_COMPLETED, 'approved_at' => $this->approved_at ?? now()])->save();
     }
 
     /**
@@ -405,6 +427,7 @@ class Script extends Model
     {
         if ($this->status !== self::STATUS_ARCHIVED) {
             $this->status = self::STATUS_COMPLETED;
+            $this->approved_at ??= $at ?? now();
         }
         $this->shot_at ??= $at ?? now();
 

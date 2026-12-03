@@ -24,6 +24,7 @@ class WriterDeskController extends Controller
 {
     public function index(Request $request): View
     {
+        Script::syncPublished();
         $user = $request->user();
         $everyone = Script::isApprover($user);
 
@@ -63,12 +64,14 @@ class WriterDeskController extends Controller
 
     public function client(Request $request, Client $client): View
     {
+        Script::syncPublished();
         $user = $request->user();
 
         $scripts = Script::query()
             ->where('client_id', $client->id)
             ->when(! Script::isApprover($user), fn ($q) => $q->where('writer_id', $user->id))
-            ->where('status', '!=', Script::STATUS_ARCHIVED)
+            // Client-approved / published work is done; the desk is for what's left.
+            ->open()
             ->withCount(['sections', 'highlights as open_highlights_count' => fn ($q) => $q->open()])
             ->latest('updated_at')
             ->limit(40)

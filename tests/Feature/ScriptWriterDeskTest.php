@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\ContentItem;
 use App\Models\Script;
 use App\Models\ScriptHighlight;
 use App\Models\Shoot;
@@ -233,5 +234,37 @@ class ScriptWriterDeskTest extends TestCase
         $this->actingAs($stranger)->patchJson(route('my.shoots.script-section', [$shoot, $script, $section->id]), [
             'version' => $section->version, 'body' => '<p>x</p>',
         ])->assertNotFound();
+    }
+
+    // ——— Published = done ———
+
+    public function test_a_script_whose_reel_is_published_is_client_and_studio_approved_and_off_the_board(): void
+    {
+        $approver = $this->approver();
+        $reel = ContentItem::factory()->create(['source' => 'reel', 'status' => 'Published']);
+        $script = $this->script(['status' => Script::STATUS_INTERNAL_REVIEW, 'content_item_id' => $reel->id, 'title' => 'Already live reel']);
+        $waiting = $this->script(['status' => Script::STATUS_INTERNAL_REVIEW, 'title' => 'Still waiting']);
+
+        $this->actingAs($approver)->get(route('scripts.approvals'))
+            ->assertOk()
+            ->assertDontSee('Already live reel')
+            ->assertDontSee('Client approved')
+            ->assertSee('Still waiting');
+
+        $script->refresh();
+        $this->assertSame(Script::STATUS_COMPLETED, $script->status);
+        $this->assertNotNull($script->approved_at);
+        $this->assertSame(Script::STATUS_INTERNAL_REVIEW, $waiting->refresh()->status);
+    }
+
+    public function test_client_approved_scripts_leave_the_desk(): void
+    {
+        $writer = $this->writer();
+        $client = Client::factory()->create();
+        $this->script(['client_id' => $client->id, 'writer_id' => $writer->id, 'status' => Script::STATUS_COMPLETED, 'title' => 'Done one']);
+        $this->script(['client_id' => $client->id, 'writer_id' => $writer->id, 'title' => 'Open one']);
+
+        $this->actingAs($writer)->get(route('scripts.desk.client', $client))->assertSee('Open one')->assertDontSee('Done one');
+        $this->actingAs($writer)->get(route('scripts.desk'))->assertSee('Open one')->assertDontSee('Done one');
     }
 }

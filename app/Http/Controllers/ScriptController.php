@@ -18,6 +18,8 @@ class ScriptController extends Controller
 {
     public function index(Request $request): View
     {
+        Script::syncPublished();
+
         $filters = [
             'q' => trim($request->string('q')->toString()),
             'client' => $request->string('client')->toString(),

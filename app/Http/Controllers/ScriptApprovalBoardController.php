@@ -21,6 +21,8 @@ use Illuminate\View\View;
  * The full-screen review (review()) is the same decision with the words in
  * front of you: select a phrase to highlight it with a note, then Approve or
  * Reject at the bottom.
+ *
+ * Client-approved and published scripts are finished and never shown here.
  */
 class ScriptApprovalBoardController extends Controller
 {
@@ -31,19 +33,17 @@ class ScriptApprovalBoardController extends Controller
         'changes' => ['Changes needed', [Script::STATUS_CHANGES_REQUIRED]],
         'approved' => ['Approved', [Script::STATUS_READY]],
         'client' => ['With client', [Script::STATUS_CLIENT_REVIEW]],
-        'done' => ['Client approved', [Script::STATUS_COMPLETED]],
     ];
 
     public function index(Request $request): View
     {
         $this->authoriseApprover($request);
+        Script::syncPublished();
 
         $clientId = $request->integer('client') ?: null;
 
         $scripts = Script::query()
             ->whereIn('status', collect(self::COLUMNS)->pluck(1)->flatten()->all())
-            // Finished work only for a fortnight, or the last column never ends.
-            ->where(fn ($q) => $q->where('status', '!=', Script::STATUS_COMPLETED)->orWhere('updated_at', '>=', now()->subDays(14)))
             ->when($clientId, fn ($q) => $q->where('client_id', $clientId))
             ->with(['client:id,name,logo_path', 'writer:id,name'])
             ->withCount(['sections', 'highlights as open_highlights_count' => fn ($q) => $q->open()])
@@ -82,7 +82,6 @@ class ScriptApprovalBoardController extends Controller
             'client' => $this->sendToClient($script),
             'waiting' => $script->submitForApproval(),
             'writing' => $script->forceFill(['status' => Script::STATUS_WRITING])->save(),
-            'done' => abort(422, 'Only the client can approve it as final.'),
         };
 
         return response()->json(['card' => $this->card($script->refresh()->loadCount(['sections', 'highlights as open_highlights_count' => fn ($q) => $q->open()])->load('client:id,name,logo_path', 'writer:id,name'))]);
