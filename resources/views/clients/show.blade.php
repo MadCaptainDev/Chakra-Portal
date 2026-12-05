@@ -142,6 +142,9 @@
         @endif
 
         <div x-show="tab === 'overview'" x-cloak class="space-y-6">
+            @if (auth()->user()->canSeeMoney())
+                @include('clients._health')
+            @endif
         @if ($attentionRows)
             <section class="setup-in rounded-2xl border border-red-400/25 bg-[#15303f] p-4 sm:p-5">
                 <h2 class="text-[15px] font-bold text-white">Needs attention</h2>

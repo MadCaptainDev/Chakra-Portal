@@ -47,6 +47,7 @@ class AdminNav
             ],
             'Clients' => [
                 self::module($user, 'clients'),
+                $user->canSeeMoney() ? self::link('client-health', 'Client health', 'trending-up', 'client-health.index', ['client-health.*']) : null,
                 self::module($user, 'enquiries'),
                 self::module($user, 'proposals'),
                 self::module($user, 'quotations'),

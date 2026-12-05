@@ -1177,6 +1177,10 @@ Route::middleware(['auth', 'module:insights,view'])->group(function () {
  * Plain `admin` rather than a module permission -- it shows money, shoots and
  * hours side by side, which no single module's permission covers.
  */
+// Client health: one score per client, worst first. Uses money, so the
+// controller allows admins and the accountant (User::canSeeMoney).
+Route::middleware(['auth'])->get('client-health', [\App\Http\Controllers\ClientHealthController::class, 'index'])->name('client-health.index');
+
 Route::middleware(['auth', 'admin'])->group(function () {
     // Website: visitor numbers for the public site, and the Team page's people.
     Route::get('website', [\App\Http\Controllers\WebsiteController::class, 'index'])->name('website.index');

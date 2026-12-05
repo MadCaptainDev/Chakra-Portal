@@ -41,6 +41,7 @@ final class NeedsAttention
             ...self::unapprovedScripts(),
             ...self::staleInvoices(),
             ...self::clientsGoneQuiet(),
+            ...self::clientsAtRisk(),
         ]);
     }
 
@@ -120,6 +121,21 @@ final class NeedsAttention
      *
      * @return list<array<string, mixed>>
      */
+    /** Clients whose health score (App\Support\ClientHealth) is in the at-risk band. */
+    private static function clientsAtRisk(): array
+    {
+        return \App\Support\ClientHealth::all()
+            ->filter(fn ($h) => $h['band'] === 'risk' && ! $h['limited'])
+            ->map(fn ($h) => [
+                'severity' => 'watch',
+                'title' => $h['client']->name.' is at risk (health '.$h['score'].')',
+                'detail' => $h['worst'] ?? 'Several signals are weak',
+                'url' => route('client-health.index'),
+            ])
+            ->values()
+            ->all();
+    }
+
     private static function clientsGoneQuiet(): array
     {
         $unpaid = Invoice::unpaid()->with('client', 'payments')->get()->groupBy('client_id');
