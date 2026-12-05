@@ -203,14 +203,14 @@
                                 @if (! $m->photoUrl())<p class="text-[11px] text-amber-200">No photo yet</p>@endif
                                 @if ($m->bio)<p class="mt-1 line-clamp-2 text-xs text-brand-100/60">{{ $m->bio }}</p>@endif
                             </div>
-                            <form method="POST" action="{{ route('website.team.toggle', $m) }}">
+                            <form data-quiet method="POST" action="{{ route('website.team.toggle', $m) }}">
                                 @csrf
                                 <button class="rounded-full px-3 py-1.5 text-xs font-bold {{ $m->is_visible ? 'bg-emerald-400 text-brand-900' : 'bg-white/10 text-brand-100/70' }}">{{ $m->is_visible ? 'On' : 'Off' }}</button>
                             </form>
                         </div>
                         <div class="mt-3 flex items-center gap-3 text-xs">
                             <button type="button" @click="edit = ! edit" class="font-semibold text-brand-300 hover:text-white">Edit</button>
-                            <form method="POST" action="{{ route('website.team.move', $m) }}" class="flex gap-1">
+                            <form data-quiet method="POST" action="{{ route('website.team.move', $m) }}" class="flex gap-1">
                                 @csrf
                                 <button name="to" value="up" class="rounded px-2 py-1 text-brand-100/60 hover:bg-white/10" aria-label="Move up">↑</button>
                                 <button name="to" value="down" class="rounded px-2 py-1 text-brand-100/60 hover:bg-white/10" aria-label="Move down">↓</button>

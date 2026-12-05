@@ -149,7 +149,7 @@
                              role="status">
                             <x-icon name="check-circle" class="w-5 h-5 shrink-0 mt-0.5 text-brand-300" />
                             <div class="min-w-0">
-                                <p class="text-sm font-medium">{{ session('status') }}</p>
+                                <p class="text-sm font-medium" data-flash>{{ session('status') }}</p>
                                 @if (session('whatsapp_crm_url'))
                                     <a href="{{ session('whatsapp_crm_url') }}"
                                        class="mt-1 inline-block text-xs font-semibold uppercase tracking-widest text-brand-100 hover:text-white">
@@ -163,7 +163,7 @@
                         <div class="mb-4 flex items-start gap-3 p-4 rounded-xl bg-red-400/15 ring-1 ring-red-400/40 text-red-200"
                              role="alert">
                             <x-icon name="alert" class="w-5 h-5 shrink-0 mt-0.5 text-red-300" />
-                            <p class="text-sm font-medium">{{ session('error') }}</p>
+                            <p class="text-sm font-medium" data-flash>{{ session('error') }}</p>
                         </div>
                     @endif
                     {{ $slot }}

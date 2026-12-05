@@ -18,6 +18,7 @@ import { videoReview, reviewUploader } from './video-review.js';
 import { hookIdeas } from './hook-ideas.js';
 import { shootScripts, shootLive } from './shoot-scripts.js';
 import { startSiteTracking, waChat } from './site.js';
+import { startQuietForms } from './quiet-forms.js';
 
 window.Alpine = Alpine;
 
@@ -75,6 +76,9 @@ Alpine.data('loginMascot', loginMascot);
 Alpine.data('kitGrid', kitGrid);
 
 Alpine.start();
+
+// Ticks and toggles without a full page reload -- see resources/js/quiet-forms.js.
+startQuietForms();
 
 /*
  * Service worker. Registered after load so it never competes with the page's

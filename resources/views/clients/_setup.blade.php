@@ -29,7 +29,7 @@
     $input = 'h-9 rounded-lg border-0 bg-[#0f2230] px-3 text-sm text-white ring-1 ring-white/10 placeholder:text-brand-100/35 focus:ring-brand-400';
 @endphp
 
-<section id="setup" class="scroll-mt-24 rounded-2xl border bg-[#15303f] p-4 sm:p-5 {{ $lateCount ? 'border-red-400/30' : ($setupProgress['missing'] ? 'border-amber-400/25' : 'border-emerald-400/25') }}">
+<section id="setup" data-quiet-region="client-setup" data-quiet-forms class="scroll-mt-24 rounded-2xl border bg-[#15303f] p-4 sm:p-5 {{ $lateCount ? 'border-red-400/30' : ($setupProgress['missing'] ? 'border-amber-400/25' : 'border-emerald-400/25') }}">
     {{-- Where it stands --}}
     <div class="flex flex-wrap items-center gap-4">
         <svg class="h-14 w-14 shrink-0 -rotate-90" viewBox="0 0 36 36" x-data="{ p: 0 }" x-init="requestAnimationFrame(() => p = {{ $setupPct }})" aria-hidden="true">

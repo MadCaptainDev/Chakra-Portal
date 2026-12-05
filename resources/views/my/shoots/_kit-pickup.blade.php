@@ -25,7 +25,7 @@
             @foreach ($kit as $line)
                 @php $on = $line->checked_out_at !== null; @endphp
                 <li class="flex items-stretch gap-1.5">
-                    <form method="POST" action="{{ route('my.shoots.kit.pick', $shoot) }}" class="min-w-0 flex-1">
+                    <form data-quiet method="POST" action="{{ route('my.shoots.kit.pick', $shoot) }}" class="min-w-0 flex-1">
                         @csrf
                         <input type="hidden" name="kit_id" value="{{ $line->id }}">
                         @if ($on) <input type="hidden" name="undo" value="1"> @endif
@@ -46,7 +46,7 @@
                         </button>
                     </form>
                     @if (! $on)
-                        <form method="POST" action="{{ route('my.shoots.kit.remove', [$shoot, $line]) }}">
+                        <form data-quiet method="POST" action="{{ route('my.shoots.kit.remove', [$shoot, $line]) }}">
                             @csrf @method('DELETE')
                             <button type="submit" class="h-full rounded-xl px-2.5 text-white/30 hover:bg-white/5 hover:text-white/70" aria-label="Remove {{ $line->item?->name }} from the kit">✕</button>
                         </form>
@@ -56,7 +56,7 @@
         </ul>
 
         @if ($picked < $kit->count())
-            <form method="POST" action="{{ route('my.shoots.kit.pick', $shoot) }}" class="mt-3">
+            <form data-quiet method="POST" action="{{ route('my.shoots.kit.pick', $shoot) }}" class="mt-3">
                 @csrf
                 <button type="submit" class="w-full rounded-xl bg-white px-4 py-3 text-sm font-semibold text-brand-900 active:scale-[0.98] transition">
                     Picked up everything
@@ -67,7 +67,7 @@
 
     @if (($usualKit ?? collect())->isNotEmpty())
         {{-- What this client's last shoots actually took. --}}
-        <form method="POST" action="{{ route('my.shoots.kit.add', $shoot) }}" class="mt-3 rounded-xl bg-violet-500/10 p-3 ring-1 ring-violet-400/20">
+        <form data-quiet method="POST" action="{{ route('my.shoots.kit.add', $shoot) }}" class="mt-3 rounded-xl bg-violet-500/10 p-3 ring-1 ring-violet-400/20">
             @csrf <input type="hidden" name="usual" value="1">
             <p class="text-xs font-semibold text-violet-200">Usual kit for {{ $shoot->clientLabel() ?? 'this client' }}</p>
             <div class="mt-2 flex gap-1.5 overflow-x-auto pb-1">

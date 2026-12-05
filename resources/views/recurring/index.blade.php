@@ -31,7 +31,7 @@
                         </div>
                         <div class="mt-3 flex items-center gap-4">
                             <a href="{{ route('recurring.edit', $schedule) }}" class="text-brand-500 font-semibold text-sm min-h-[44px] flex items-center">Edit</a>
-                            <form method="POST" action="{{ route('recurring.toggle', $schedule) }}">
+                            <form data-quiet method="POST" action="{{ route('recurring.toggle', $schedule) }}">
                                 @csrf
                                 @method('PATCH')
                                 <button type="submit" class="text-brand-100/70 font-semibold text-sm min-h-[44px]">{{ $schedule->is_active ? 'Pause' : 'Activate' }}</button>
@@ -69,7 +69,7 @@
                                 <td class="px-6 py-4 text-sm"><x-badge :status="$schedule->is_active ? 'active' : 'inactive'" /></td>
                                 <td class="px-6 py-4 text-right text-sm space-x-3 whitespace-nowrap">
                                     <a href="{{ route('recurring.edit', $schedule) }}" class="text-brand-500 hover:text-brand-300 font-semibold">Edit</a>
-                                    <form method="POST" action="{{ route('recurring.toggle', $schedule) }}" class="inline">
+                                    <form data-quiet method="POST" action="{{ route('recurring.toggle', $schedule) }}" class="inline">
                                         @csrf
                                         @method('PATCH')
                                         <button type="submit" class="text-brand-100/70 hover:text-white font-semibold">{{ $schedule->is_active ? 'Pause' : 'Activate' }}</button>

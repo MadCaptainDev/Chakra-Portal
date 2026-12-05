@@ -281,7 +281,7 @@
                                     </div>
                                     @if ($isAdmin)
                                         <button type="button" @click="edit = !edit" class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-brand-300 hover:bg-white/[0.06] hover:text-white" x-text="edit ? 'Close' : 'Edit'"></button>
-                                        <form method="POST" action="{{ route('client-setup.items.toggle', $item) }}" onsubmit="return confirm('Retire “{{ addslashes($item->label) }}”? Its open To-dos close for every client.')">@csrf
+                                        <form data-quiet method="POST" action="{{ route('client-setup.items.toggle', $item) }}" onsubmit="return confirm('Retire “{{ addslashes($item->label) }}”? Its open To-dos close for every client.')">@csrf
                                             <button class="rounded-lg px-2.5 py-1.5 text-xs text-brand-100/50 hover:bg-white/[0.06] hover:text-red-300">Retire</button>
                                         </form>
                                     @endif
@@ -333,7 +333,7 @@
                 @if ($retired->isNotEmpty())
                     <p class="text-xs text-brand-100/45">Retired (tap to bring back):
                         @foreach ($retired as $item)
-                            <form method="POST" action="{{ route('client-setup.items.toggle', $item) }}" class="inline">@csrf
+                            <form data-quiet method="POST" action="{{ route('client-setup.items.toggle', $item) }}" class="inline">@csrf
                                 <button class="ml-1 rounded-md bg-white/[0.05] px-2 py-0.5 hover:text-white">{{ $item->label }}</button>
                             </form>
                         @endforeach

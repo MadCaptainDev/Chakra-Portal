@@ -47,6 +47,8 @@
             <span class="rounded-full bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-200">On the way</span>
         @endif
     </header>
+    {{-- Kit ticks refresh this part in place (resources/js/quiet-forms.js). --}}
+    <div data-quiet-region="shoot-run" class="contents">
 
     @if ($together->isNotEmpty())
         {{-- Shooting together: a tab per brand, and the switch. --}}
@@ -542,4 +544,5 @@
             </template>
         </div>
     @endif
+    </div>
 </x-editor-layout>

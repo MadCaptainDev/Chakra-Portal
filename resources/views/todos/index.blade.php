@@ -24,7 +24,7 @@
         </x-page-header>
     </x-slot>
 
-    <div class="space-y-4" x-data="{ filters: {{ $filtering ? 'true' : 'false' }} }">
+    <div class="space-y-4" data-quiet-forms x-data="{ filters: {{ $filtering ? 'true' : 'false' }} }">
         <div class="sticky top-0 z-20 -mx-4 px-4 py-2 sm:mx-0 sm:px-0 backdrop-blur bg-white/5">
             <x-card padding="sm">
                 <x-day-nav route="todos.index" :day="$day"
@@ -33,6 +33,7 @@
         </div>
 
         {{-- The reason a manager opens this screen at all. --}}
+        <div data-quiet-region="tracker-waiting">
         @if ($waiting->isNotEmpty())
             <div class="animate-settle flex items-start gap-3 rounded-xl bg-indigo-400/10 ring-1 ring-indigo-400/30 p-4">
                 <span class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-indigo-400/15 text-indigo-300">
@@ -49,9 +50,10 @@
                 </div>
             </div>
         @endif
+        </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-            @if ($total > 0)
+            <div data-quiet-region="tracker-counts">@if ($total > 0)
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 ring-1 ring-white/10 font-semibold text-brand-100/80">
                         {{ $total }} on this day
@@ -70,7 +72,7 @@
                 </div>
             @else
                 <span></span>
-            @endif
+            @endif</div>
 
             <x-btn type="button" variant="secondary" size="sm" icon="cog" @click="filters = ! filters">
                 <span x-show="! filters">Filter</span>
@@ -124,6 +126,7 @@
             </x-card>
         </div>
 
+        <div data-quiet-region="tracker-board" class="space-y-4">
         @if ($team->isNotEmpty())
             @include('partials.setup-checklist', ['setup' => $setup, 'title' => 'Client setup', 'subtitle' => 'One card per client.'])
         @endif
@@ -183,5 +186,6 @@
                 @endforeach
             </div>
         @endif
+        </div>
     </div>
 </x-app-layout>

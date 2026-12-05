@@ -455,3 +455,10 @@ html, body {
 .setup-in { animation: settleIn .4s cubic-bezier(.2,.8,.2,1) both; }
 .setup-card { animation: settleIn .45s cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .setup-in, .setup-card { animation: none; } }
+
+/* A quiet form (resources/js/quiet-forms.js) while it saves: dimmed, not clickable. */
+form[aria-busy='true'] button,
+form[aria-busy='true'] input[type='submit'] {
+    opacity: 0.55;
+    cursor: progress;
+}

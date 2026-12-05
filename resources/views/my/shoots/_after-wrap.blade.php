@@ -169,12 +169,12 @@
                                 @include('my.shoots._kit-thumb', ['item' => $line->item, 'small' => true])
                                 <span class="min-w-0 flex-1 truncate text-sm">{{ $line->item?->name }}@if ($line->quantity > 1) <span class="text-white/50">×{{ $line->quantity }}</span>@endif</span>
                                 <button type="button" @click="problem = !problem" class="shrink-0 rounded-lg px-2 py-1.5 text-xs text-amber-300/80 hover:bg-white/5">Problem?</button>
-                                <form method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}">
+                                <form data-quiet method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}">
                                     @csrf <input type="hidden" name="kit_id" value="{{ $line->id }}">
                                     <button type="submit" class="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold">Back</button>
                                 </form>
                             </div>
-                            <form x-show="problem" x-cloak method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}" class="mt-2 flex flex-wrap items-center gap-2">
+                            <form data-quiet x-show="problem" x-cloak method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}" class="mt-2 flex flex-wrap items-center gap-2">
                                 @csrf <input type="hidden" name="kit_id" value="{{ $line->id }}">
                                 <select name="condition" required class="rounded-lg border-0 bg-white/10 py-1.5 pl-2.5 pr-8 text-xs text-white focus:ring-2 focus:ring-amber-400">
                                     @foreach (\App\Models\ShootKit::CONDITIONS as $value => $label)
@@ -188,7 +188,7 @@
                         </li>
                     @endforeach
                 </ul>
-                <form method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}" class="mt-3">
+                <form data-quiet method="POST" action="{{ route('my.shoots.kit.return', $shoot) }}" class="mt-3">
                     @csrf
                     <button type="submit" class="w-full rounded-xl bg-white px-4 py-3 text-sm font-semibold text-brand-900 active:scale-[0.98] transition">
                         Everything is back, in good order

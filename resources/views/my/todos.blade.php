@@ -53,11 +53,11 @@
         </x-page-header>
     </x-slot>
 
-    <div class="mx-auto max-w-4xl space-y-5"
+    <div class="mx-auto max-w-4xl space-y-5" data-quiet-forms
          x-data="{ tab: '{{ $todos->isEmpty() && $setup->isEmpty() && ($assigned->isNotEmpty() || $setupAsked->isNotEmpty()) ? 'asked' : 'mine' }}' }">
 
         {{-- ——— Hero: the day, how far through it, and the week around it ——— --}}
-        <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700/40 via-brand-800/40 to-brand-900/60 p-5 sm:p-6 ring-1 ring-white/10">
+        <section data-quiet-region="todo-hero" class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700/40 via-brand-800/40 to-brand-900/60 p-5 sm:p-6 ring-1 ring-white/10">
             <div class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-400/10 blur-3xl"></div>
 
             <div class="relative flex flex-wrap items-center justify-between gap-5">
@@ -132,6 +132,7 @@
         </section>
 
         {{-- Work sent back: the one thing here somebody else is waiting on. --}}
+        <div data-quiet-region="todo-sent-back">
         @if ($sentBack->isNotEmpty())
             <div class="flex items-start gap-3 rounded-2xl bg-red-400/10 p-4 ring-1 ring-red-400/30">
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-400/15 text-red-300"><x-icon name="alert" class="h-5 w-5" /></span>
@@ -141,13 +142,14 @@
                 </div>
             </div>
         @endif
+        </div>
 
-        @include('my._todo-composer', ['day' => $day])
+        <div data-quiet-region="todo-composer">@include('my._todo-composer', ['day' => $day])</div>
 
-        <x-tab-nav :tabs="$tabs" />
+        <div data-quiet-region="todo-tabs"><x-tab-nav :tabs="$tabs" /></div>
 
         {{-- ——— My day ——— --}}
-        <div x-show="tab === 'mine'" x-cloak class="space-y-6">
+        <div x-show="tab === 'mine'" x-cloak class="space-y-6" data-quiet-region="todo-mine">
             @if ($todos->isEmpty())
                 <div class="rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center">
                     <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/20">
@@ -175,7 +177,8 @@
             @endforeach
 
             @if ($finished->isNotEmpty())
-                <section x-data="{ showDone: {{ $open->isEmpty() || $finished->count() <= 3 ? 'true' : 'false' }} }">
+                <section x-data="{ showDone: JSON.parse(sessionStorage.getItem('todos.showDone') ?? '{{ $open->isEmpty() || $finished->count() <= 3 ? 'true' : 'false' }}') }"
+                         x-init="$watch('showDone', v => sessionStorage.setItem('todos.showDone', JSON.stringify(v)))">
                     <button type="button" @click="showDone = ! showDone"
                             class="mb-2 flex w-full items-center gap-2 px-1 text-xs font-bold uppercase tracking-wider text-brand-100/60 hover:text-white">
                         <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
@@ -192,7 +195,8 @@
             @endif
 
             @if ($setup->isNotEmpty())
-                <section x-data="{ showSetup: {{ $todos->isEmpty() ? 'true' : 'false' }} }" class="rounded-2xl bg-white/[0.02] p-1 ring-1 ring-white/10">
+                <section x-data="{ showSetup: JSON.parse(sessionStorage.getItem('todos.showSetup') ?? '{{ $todos->isEmpty() ? 'true' : 'false' }}') }"
+                         x-init="$watch('showSetup', v => sessionStorage.setItem('todos.showSetup', JSON.stringify(v)))" class="rounded-2xl bg-white/[0.02] p-1 ring-1 ring-white/10">
                     <button type="button" @click="showSetup = ! showSetup"
                             class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-white/[0.04]">
                         <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-400/15 text-brand-300"><x-icon name="clipboard-list" class="h-5 w-5" /></span>
@@ -210,7 +214,7 @@
         </div>
 
         {{-- ——— I asked for ——— --}}
-        <div x-show="tab === 'asked'" x-cloak class="space-y-2">
+        <div x-show="tab === 'asked'" x-cloak class="space-y-2" data-quiet-region="todo-asked">
             @forelse ($assigned as $todo)
                 @include('partials.todo-card', ['todo' => $todo, 'day' => $day, 'editable' => true])
             @empty
@@ -230,7 +234,7 @@
         </div>
 
         {{-- ——— Coming up ——— --}}
-        <div x-show="tab === 'later'" x-cloak class="space-y-5">
+        <div x-show="tab === 'later'" x-cloak class="space-y-5" data-quiet-region="todo-later">
             @forelse ($later->groupBy(fn ($t) => $t->starts_on->toDateString()) as $date => $items)
                 @php $d = \Illuminate\Support\Carbon::parse($date); @endphp
                 <section>

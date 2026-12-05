@@ -42,10 +42,11 @@ function poller(url, version, onChange) {
     let current = version;
     let timer = null;
     let failures = 0;
+    let stopped = false;
 
     const schedule = (ms) => {
         clearTimeout(timer);
-        if (!document.hidden) timer = setTimeout(check, ms);
+        if (!document.hidden && !stopped) timer = setTimeout(check, ms);
     };
     const check = async () => {
         try {
@@ -65,15 +66,26 @@ function poller(url, version, onChange) {
         }
         schedule(failures ? Math.min(30000, POLL_MS * (failures + 1)) : POLL_MS);
     };
-    document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(timer) : check()));
+    const onVisible = () => (document.hidden || stopped ? clearTimeout(timer) : check());
+    document.addEventListener('visibilitychange', onVisible);
     schedule(POLL_MS);
+
+    // Stop when the element that started it is swapped out (quiet forms).
+    return () => {
+        stopped = true;
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', onVisible);
+    };
 }
 
 /** Before the shoot is rolling: any change (someone tapped Start) reloads into the new state. */
 export function shootLive({ liveUrl, version }) {
     return {
         init() {
-            poller(liveUrl, version, () => window.location.reload());
+            this.stopPolling = poller(liveUrl, version, () => window.location.reload());
+        },
+        destroy() {
+            this.stopPolling?.();
         },
     };
 }
