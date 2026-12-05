@@ -1110,6 +1110,10 @@ Route::middleware(['auth', 'module:competitors,view'])->group(function () {
     // The competitor brain: what it has learned, its log, ask it. See CompetitorBrainController.
     Route::get('competitors/brain', [\App\Http\Controllers\CompetitorBrainController::class, 'show'])->name('competitors.brain');
     Route::post('competitors/brain/ask', [\App\Http\Controllers\CompetitorBrainController::class, 'ask'])->name('competitors.brain.ask');
+    Route::post('competitors/brain/script', [\App\Http\Controllers\CompetitorBrainController::class, 'writeScript'])
+        ->middleware('throttle:10,1')->name('competitors.brain.script');
+    Route::post('competitors/brain/tidy', [\App\Http\Controllers\CompetitorBrainController::class, 'tidy'])
+        ->middleware(['module:competitors,create', 'throttle:5,1'])->name('competitors.brain.tidy');
     Route::post('competitors/brain/notes/{note}/retire', [\App\Http\Controllers\CompetitorBrainController::class, 'retire'])
         ->middleware('module:competitors,create')->name('competitors.brain.retire');
     Route::post('competitors/{competitor}/learn', [\App\Http\Controllers\CompetitorBrainController::class, 'learn'])

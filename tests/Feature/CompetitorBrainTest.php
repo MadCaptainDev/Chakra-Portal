@@ -132,7 +132,8 @@ class CompetitorBrainTest extends TestCase
         $done = CompetitorBrain::learnFrom($analysis);
 
         $this->assertSame(['confirmed' => 1, 'contradicted' => 1, 'learned' => 1, 'retired' => 1], $done);
-        $this->assertSame(3, $strong->fresh()->strength);
+        $this->assertSame(4, $strong->fresh()->strength); // 3x the average: counts double
+        $this->assertSame(2, CompetitorBrainNote::where('category', 'share')->value('strength'));
         $this->assertSame('retired', $weak->fresh()->status);
         $this->assertSame($account->id, CompetitorBrainNote::where('category', 'share')->value('competitor_account_id'));
         $this->assertEqualsCanonicalizing(['confirmed', 'retired', 'learned'], CompetitorBrainLog::pluck('event')->all());
@@ -197,7 +198,7 @@ class CompetitorBrainTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => User::ROLE_EMPLOYEE]))->get(route('competitors.brain'))->assertForbidden();
     }
-public function test_a_rate_limit_pauses_the_brain_and_keeps_the_reel_queued(): void
+    public function test_a_rate_limit_pauses_the_brain_and_keeps_the_reel_queued(): void
     {
         AiSetting::current()->forceFill(['gemini_api_key' => 'k'])->save();
         $account = $this->account();
@@ -226,5 +227,117 @@ public function test_a_rate_limit_pauses_the_brain_and_keeps_the_reel_queued(): 
         $this->assertSame('paused', CompetitorBrainLog::latest('id')->value('event'));
         // Every model was tried before giving up.
         Http::assertSent(fn (Request $r) => str_contains($r->url(), (string) last(CompetitorSetting::current()->geminiModels())));
+    }
+
+    public function test_a_reel_below_its_accounts_average_does_not_strengthen_a_winning_note(): void
+    {
+        AiSetting::current()->forceFill(['gemini_api_key' => 'k'])->save();
+        $account = $this->account();
+        $win = CompetitorBrainNote::create(['category' => 'hook', 'insight' => 'Meme openers win', 'strength' => 2]);
+        $flat = CompetitorBrainNote::create(['category' => 'avoid', 'insight' => 'Long intros flop', 'strength' => 1]);
+        $analysis = CompetitorReelAnalysis::create(['competitor_reel_id' => $this->reel($account, ['play_count' => 30000])->id, 'breakdown' => '## x',
+            'gemini_model' => 'm', 'analyzed_at' => now(), 'transcript' => [['at' => '0:00', 'said' => 'hi', 'english' => 'hi', 'on_screen' => '']]]);
+        $this->fakeGemini(['confirm' => [['id' => $win->id], ['id' => $flat->id]]]);
+
+        CompetitorBrain::learnFrom($analysis);
+
+        $this->assertSame(2, $win->fresh()->strength);  // 0.3x: no extra weight for a win
+        $this->assertSame(3, $flat->fresh()->strength); // but strong proof of what falls flat
+    }
+
+    public function test_googles_daily_limit_pauses_until_tomorrow_and_reads_as_a_plain_sentence(): void
+    {
+        AiSetting::current()->forceFill(['gemini_api_key' => 'k'])->save();
+        $account = $this->account();
+        $account->forceFill(['learning_requested_at' => now()])->save();
+        $this->reel($account);
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), 'cdn.example.com')) {
+                return Http::response('bytes', 200, ['Content-Type' => 'video/mp4']);
+            }
+            if (str_contains($request->url(), '/upload/')) {
+                return Http::response(['file' => ['name' => 'files/a', 'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/a', 'mimeType' => 'video/mp4']]);
+            }
+            if (str_contains($request->url(), '/files/')) {
+                return Http::response(['state' => 'ACTIVE']);
+            }
+
+            return Http::response(['error' => ['code' => 429, 'message' => 'Generate content requests per day limit exceeded on Free Tier. {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}']], 429);
+        });
+
+        $this->assertSame('paused (rate limit)', BrainQueue::step(), (string) CompetitorBrainLog::latest('id')->value('note'));
+
+        $this->assertTrue(BrainQueue::pausedUntil()->gt(now()->addHours(1)));
+        $note = CompetitorBrainLog::latest('id')->value('note');
+        $this->assertStringContainsString("Google's free Gemini limit for today is used up", $note);
+        $this->assertStringNotContainsString('quotaId', $note);
+        $this->assertNull(BrainQueue::step()); // stays paused
+    }
+
+    public function test_a_learning_account_not_scraped_for_a_week_is_scraped_first(): void
+    {
+        CompetitorSetting::current()->forceFill(['apify_token' => 't'])->save();
+        $account = $this->account();
+        $account->forceFill(['learning_requested_at' => now(), 'last_scraped_at' => now()->subDays(9)])->save();
+        $apify = $this->mock(ApifyClient::class);
+        $apify->shouldReceive('scrapeProfile')->once()->andReturn(['followersCount' => 5000]);
+        $apify->shouldReceive('scrapeRecentPosts')->andReturn([]);
+        $apify->shouldReceive('scrapeReels')->andReturn([]);
+
+        $this->assertSame('scraped @sandra', BrainQueue::step());
+        $this->assertSame('scraped', CompetitorBrainLog::latest('id')->value('event'));
+        $this->assertNull(BrainQueue::staleAccount()); // fresh now
+    }
+
+    public function test_tidy_merges_notes_that_say_the_same_thing(): void
+    {
+        AiSetting::current()->forceFill(['gemini_api_key' => 'k'])->save();
+        $a = CompetitorBrainNote::create(['category' => 'hook', 'insight' => 'Open on a meme', 'strength' => 3, 'evidence' => [1]]);
+        $b = CompetitorBrainNote::create(['category' => 'hook', 'insight' => 'Start with a film meme', 'strength' => 2, 'evidence' => [2]]);
+        $other = CompetitorBrainNote::create(['category' => 'cta', 'insight' => 'Comment a keyword', 'strength' => 1]);
+        $this->fakeGemini(['merge' => [['keep' => $a->id, 'drop' => [$b->id, $other->id], 'insight' => 'Open on a Tamil film meme']]]);
+
+        $this->assertSame(1, CompetitorBrain::tidy()); // the cta note is a different category: left alone
+
+        $this->assertSame(5, $a->fresh()->strength);
+        $this->assertSame([1, 2], $a->fresh()->evidence);
+        $this->assertSame('Open on a Tamil film meme', $a->fresh()->insight);
+        $this->assertSame('retired', $b->fresh()->status);
+        $this->assertSame('active', $other->fresh()->status);
+        $this->assertSame(0, BrainQueue::learnedSinceTidy());
+    }
+
+    public function test_the_brain_writes_a_draft_script_for_a_client(): void
+    {
+        AiSetting::current()->forceFill(['gemini_api_key' => 'k'])->save();
+        CompetitorBrainNote::create(['category' => 'hook', 'insight' => 'Open on a meme', 'strength' => 3]);
+        $client = \App\Models\Client::factory()->create(['name' => 'Paws Clinic']);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->fakeGemini(['title' => 'Vaccines myth', 'target_seconds' => 35, 'why' => 'Uses the meme hook',
+            'sections' => [['heading' => 'Hook', 'text' => 'Ungal naaikku vaccine venuma?'], ['heading' => 'CTA', 'text' => 'Comment VACCINE']]]);
+
+        $response = $this->actingAs($admin)->post(route('competitors.brain.script'), ['client_id' => $client->id, 'focus' => 'puppy vaccines']);
+
+        $script = \App\Models\Script::where('client_id', $client->id)->firstOrFail();
+        $response->assertRedirect(route('scripts.edit', $script));
+        $this->assertSame('Vaccines myth', $script->title);
+        $this->assertSame(\App\Models\Script::STATUS_DRAFT, $script->status);
+        $this->assertSame(['Hook', 'CTA', 'Why this works (from the competitor brain)'], $script->sections()->orderBy('position')->pluck('heading')->all());
+        $this->assertSame('wrote', CompetitorBrainLog::latest('id')->value('event'));
+    }
+
+    public function test_the_page_leads_with_what_works_and_the_top_reels(): void
+    {
+        $account = $this->account();
+        $reel = $this->reel($account, ['short_code' => 'ABC']);
+        CompetitorReelAnalysis::create(['competitor_reel_id' => $reel->id, 'breakdown' => '## x', 'gemini_model' => 'm', 'analyzed_at' => now(),
+            'transcript' => [['at' => '0:00', 'said' => 'hi', 'english' => 'hi', 'on_screen' => '']], 'hook' => 'Dusky girls, listen up', 'learned_at' => now()]);
+        CompetitorBrainNote::create(['category' => 'hook', 'insight' => 'Call out the audience', 'strength' => 3, 'evidence' => [$reel->id]]);
+        $this->withoutVite();
+
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]))->get(route('competitors.brain'))->assertOk()
+            ->assertSee('What works now')->assertSee('Call out the audience')
+            ->assertSee('Reels it learned from')->assertSee('Dusky girls, listen up')->assertSee('3×')
+            ->assertSee('Write a script for a client')->assertSee('Up to date');
     }
 }

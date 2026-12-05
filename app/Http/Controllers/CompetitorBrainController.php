@@ -25,11 +25,26 @@ class CompetitorBrainController extends Controller
         BrainQueue::nudge();
         $account = $request->filled('account') ? CompetitorAccount::query()->find($request->integer('account')) : null;
 
+        $notes = CompetitorBrainNote::query()->active()->for($account?->id)->with('account')
+            ->orderByDesc('strength')->orderByDesc('last_confirmed_at')->get();
+        $evidence = CompetitorReel::query()->with(['account', 'analysis'])
+            ->whereIn('id', $notes->pluck('evidence')->flatten()->filter()->unique()->values())->get()->keyBy('id');
+
         return view('competitors.brain', [
             'account' => $account,
+            'works' => $notes->where('category', '!=', 'avoid')->take(5)->values(),
+            'flat' => $notes->where('category', 'avoid')->take(3)->values(),
+            'evidence' => $evidence,
+            'topReels' => CompetitorReel::query()->with(['account', 'analysis'])
+                ->whereHas('analysis', fn ($q) => $q->whereNotNull('transcript'))
+                ->when($account, fn ($q) => $q->where('competitor_account_id', $account->id))
+                ->highestViewsFirst()->limit(10)->get(),
+            'pausedUntil' => BrainQueue::pausedUntil(),
+            'canScript' => $request->user()->can('scripts.create'),
+            'clients' => $request->user()->can('scripts.create')
+                ? \App\Models\Client::query()->orderBy('name')->get(['id', 'name', 'display_name']) : collect(),
             'accounts' => CompetitorAccount::query()->orderBy('username')->get(),
-            'notes' => CompetitorBrainNote::query()->active()->for($account?->id)->with('account')
-                ->orderByDesc('strength')->orderByDesc('last_confirmed_at')->get()->groupBy('category'),
+            'notes' => $notes->groupBy('category'),
             'log' => CompetitorBrainLog::query()->with(['account', 'reel', 'user'])
                 ->when($account, fn ($q) => $q->where(fn ($w) => $w->where('competitor_account_id', $account->id)->orWhereNull('competitor_account_id')))
                 ->latest('id')->limit(80)->get(),
@@ -67,6 +82,40 @@ class CompetitorBrainController extends Controller
         }
 
         return back()->withInput()->with('brain_answer', ['question' => $data['question'], 'answer' => $answer]);
+    }
+
+    /** A reel script for a client, from what the brain knows. Saved as a Draft, never sent. */
+    public function writeScript(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('scripts.create'), 403);
+        $data = $request->validate([
+            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'focus' => ['nullable', 'string', 'max:1500'],
+        ]);
+
+        try {
+            $script = CompetitorBrain::writeScript(\App\Models\Client::findOrFail($data['client_id']), trim((string) ($data['focus'] ?? '')), $request->user());
+        } catch (\Throwable $e) {
+            if (! $e instanceof CompetitorAnalysisException && ! $e instanceof \App\Tools\ToolException) {
+                report($e);
+            }
+
+            return back()->withInput()->with('status', 'Could not write the script: '.BrainQueue::plain($e->getMessage()));
+        }
+
+        return redirect()->route('scripts.edit', $script)->with('status', 'Draft written from the competitor brain. Edit it, then send it as usual.');
+    }
+
+    /** Merge duplicate notes now instead of waiting for the next few reels. */
+    public function tidy(): RedirectResponse
+    {
+        try {
+            $merged = CompetitorBrain::tidy();
+        } catch (\Throwable $e) {
+            return back()->with('status', 'Could not tidy the notes: '.BrainQueue::plain($e->getMessage()));
+        }
+
+        return back()->with('status', $merged ? "Merged {$merged} duplicate ".\Illuminate\Support\Str::plural('note', $merged).'.' : 'No duplicate notes found.');
     }
 
     /** A wrong or stale note: retire it by hand. Logged. */

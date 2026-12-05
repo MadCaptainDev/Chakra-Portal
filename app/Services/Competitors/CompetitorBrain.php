@@ -46,6 +46,18 @@ class CompetitorBrain
         $answer = self::ask_json(self::learnPrompt($reel, $analysis, $notes));
 
         $done = ['confirmed' => 0, 'contradicted' => 0, 'learned' => 0, 'retired' => 0];
+
+        // Views decide how much a reel counts: a reel well above its
+        // account's average is strong evidence, one well below is weak
+        // evidence for anything except "what falls flat".
+        $ratio = self::ratio($reel);
+        $weight = fn (string $category) => match (true) {
+            $ratio === null => 1,
+            $category === 'avoid' => $ratio < 0.7 ? 2 : 1,
+            $ratio >= 1.5 => 2,
+            $ratio < 0.7 => 0,
+            default => 1,
+        };
         $links = ['competitor_account_id' => $account?->id, 'competitor_reel_id' => $reel->id];
 
         foreach ((array) ($answer['confirm'] ?? []) as $c) {
@@ -54,7 +66,7 @@ class CompetitorBrain
                 continue;
             }
             $note->forceFill([
-                'strength' => $note->strength + 1,
+                'strength' => $note->strength + $weight($note->category),
                 'evidence' => array_values(array_unique([...($note->evidence ?? []), $reel->id])),
                 'last_confirmed_at' => now(),
             ])->save();
@@ -88,7 +100,7 @@ class CompetitorBrain
                 'category' => $category,
                 'insight' => Str::limit($insight, 600),
                 'evidence' => [$reel->id],
-                'strength' => 1,
+                'strength' => max(1, $weight($category)),
                 'last_confirmed_at' => now(),
             ]);
             CompetitorBrainLog::write('learned', $note->insight, $links + ['competitor_brain_note_id' => $note->id], $n['why'] ?? null);
@@ -98,6 +110,120 @@ class CompetitorBrain
         $analysis->forceFill(['learned_at' => now()])->save();
 
         return $done;
+    }
+
+    /** This reel's views against its account's 30-day average; null when unknown. */
+    public static function ratio(CompetitorReel $reel): ?float
+    {
+        $avg = (int) ($reel->account?->avg_views_30d ?? 0);
+
+        return $avg > 0 && $reel->play_count !== null ? round($reel->play_count / $avg, 1) : null;
+    }
+
+    /**
+     * Merge notes that say the same thing. Strength and evidence add up, the
+     * merged ones are retired (logged as "merged"), so the page shows one
+     * clear note instead of three near-copies. Returns how many were merged.
+     */
+    public static function tidy(): int
+    {
+        $notes = CompetitorBrainNote::query()->active()->with('account')->orderByDesc('strength')->limit(150)->get();
+        if ($notes->count() < 2) {
+            \App\Services\Competitors\BrainQueue::markTidied();
+
+            return 0;
+        }
+
+        $answer = self::ask_json("You keep the memory of a studio's competitor research. Some notes below may say the same thing in different words.\n"
+            ."Group ONLY notes that truly mean the same thing (same category, same scope). For each group write one clear, specific insight for a script writer.\n"
+            ."Leave notes that are different alone. If nothing overlaps, answer {\"merge\": []}.\n\n"
+            ."NOTES (id, category, strength, scope, note)\n".self::notesText($notes)."\n\n"
+            .'Answer ONLY with JSON: {"merge": [{"keep": 3, "drop": [7, 12], "insight": "..."}]}');
+
+        $merged = 0;
+        foreach ((array) ($answer['merge'] ?? []) as $group) {
+            $keep = $notes->firstWhere('id', (int) ($group['keep'] ?? 0));
+            $drops = $notes->whereIn('id', array_map('intval', (array) ($group['drop'] ?? [])))
+                ->filter(fn ($n) => $keep && $n->id !== $keep->id && $n->status === 'active'
+                    && $n->category === $keep->category && $n->competitor_account_id === $keep->competitor_account_id);
+            if (! $keep || $drops->isEmpty()) {
+                continue;
+            }
+            $insight = trim((string) ($group['insight'] ?? '')) ?: $keep->insight;
+            $keep->forceFill([
+                'insight' => Str::limit($insight, 600),
+                'strength' => $keep->strength + $drops->sum('strength'),
+                'evidence' => array_values(array_unique(array_merge($keep->evidence ?? [], ...$drops->map(fn ($d) => $d->evidence ?? [])->all()))),
+                'last_confirmed_at' => collect([$keep->last_confirmed_at, ...$drops->pluck('last_confirmed_at')])->filter()->max(),
+            ])->save();
+            foreach ($drops as $d) {
+                $d->forceFill(['status' => 'retired'])->save();
+                CompetitorBrainLog::write('merged', $d->insight, ['competitor_account_id' => $d->competitor_account_id, 'competitor_brain_note_id' => $d->id], 'Merged into: '.$keep->insight);
+                $merged++;
+            }
+        }
+
+        \App\Services\Competitors\BrainQueue::markTidied();
+        if ($merged) {
+            CompetitorBrainLog::write('tidied', "Merged {$merged} duplicate ".Str::plural('note', $merged).'.');
+        }
+
+        return $merged;
+    }
+
+    /**
+     * A reel script for one of our clients, written from what the brain has
+     * learned and the client's Brand Brief, saved to their Scripts as a
+     * Draft (never sent). Returns the new script.
+     */
+    public static function writeScript(\App\Models\Client $client, string $focus, User $by): \App\Models\Script
+    {
+        $notes = CompetitorBrainNote::query()->active()->with('account')->orderByDesc('strength')->limit(50)->get();
+        $reels = CompetitorReel::query()->with(['account', 'analysis'])
+            ->whereHas('analysis', fn ($q) => $q->whereNotNull('transcript'))
+            ->highestViewsFirst()->limit(15)->get();
+        $brief = $client->brief?->toText();
+
+        $answer = self::ask_json("You write Instagram Reel scripts for an Indian video studio in Tamil Nadu.\n"
+            .'Write ONE reel script for our client '.($client->display_name ?: $client->name).".\n"
+            ."Use what our competitor research has learned (strongest notes first) and the hooks of the reels that did best.\n"
+            ."Write it in Tanglish (Tamil in English letters, as people speak), unless the brand brief says the client posts in English.\n"
+            ."Keep it 30-45 seconds when spoken. A hook in the first 2 seconds, a clear body, and one call to action.\n"
+            .'Do not copy a competitor line for line; adapt the idea to this client\'s business.'."\n\n"
+            .($focus !== '' ? "WHAT THE TEAM WANTS\n{$focus}\n\n" : '')
+            .'CLIENT BRAND BRIEF'."\n".($brief ? Str::limit($brief, 5000) : '(no brief yet: use the client name and keep it general)')."\n\n"
+            ."WHAT THE RESEARCH HAS LEARNED\n".self::notesText($notes)."\n\n"
+            ."BEST COMPETITOR REELS\n".$reels->map(fn (CompetitorReel $r) => self::reelLine($r))->implode("\n")."\n\n"
+            .'Answer ONLY with JSON: {"title": "short video name", "target_seconds": 40, '
+            .'"sections": [{"heading": "Hook", "text": "..."}, {"heading": "Body", "text": "..."}, {"heading": "CTA", "text": "..."}], '
+            .'"why": "one line: which learned notes this uses"}');
+
+        $sections = collect((array) ($answer['sections'] ?? []))
+            ->map(fn ($x) => ['heading' => Str::limit(trim((string) ($x['heading'] ?? '')), 60, ''), 'text' => trim((string) ($x['text'] ?? ''))])
+            ->filter(fn ($x) => $x['heading'] !== '' && $x['text'] !== '')->values()->all();
+        if ($sections === []) {
+            throw new CompetitorAnalysisException('The brain could not write a script this time. Try again.', provider: 'gemini');
+        }
+        if ($why = trim((string) ($answer['why'] ?? ''))) {
+            $sections[] = ['heading' => 'Why this works (from the competitor brain)', 'text' => $why];
+        }
+
+        $base = Str::limit(trim((string) ($answer['title'] ?? '')) ?: 'Reel idea from the competitor brain', 200, '');
+        $title = $base;
+        for ($n = 2; \App\Models\Script::where('client_id', $client->id)->whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title)])->exists(); $n++) {
+            $title = "{$base} ({$n})";
+        }
+
+        $result = (new \App\Tools\CreateScript)->handle([
+            'client' => (string) $client->id,
+            'title' => $title,
+            'sections' => $sections,
+            'target_seconds' => max(5, min(180, (int) ($answer['target_seconds'] ?? 40))),
+        ], $by);
+
+        CompetitorBrainLog::write('wrote', 'Wrote "'.$title.'" for '.$client->name.($focus !== '' ? ' — '.Str::limit($focus, 120) : ''), ['user_id' => $by->id]);
+
+        return \App\Models\Script::findOrFail($result['id']);
     }
 
     /** A person's question, answered from the brain. Logged. */

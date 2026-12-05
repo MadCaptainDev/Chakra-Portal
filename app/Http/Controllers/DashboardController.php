@@ -32,6 +32,10 @@ class DashboardController extends Controller
 
     public function index(Request $request): View
     {
+        // The cron is not firing, so the competitor brain moves on from page
+        // views; the dashboard is the page that gets the most of them.
+        \App\Services\Competitors\BrainQueue::nudge();
+
         $month = now()->startOfMonth();
         $monthKey = $month->format('Y-m');
         $monthEnd = $month->copy()->endOfMonth();
