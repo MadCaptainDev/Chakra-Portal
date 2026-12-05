@@ -37,8 +37,27 @@ class TodoController extends Controller
 
         $todos = $this->baseQuery($user->id)->todoBoard()->onDay($day)->get();
 
+        // The week strip: how much is on each day of $day's week, so a heavy
+        // Thursday is visible from Monday.
+        $weekStart = $day->copy()->startOfWeek();
+        $weekRows = Todo::where('user_id', $user->id)->todoBoard()
+            ->where('starts_on', '<', $weekStart->copy()->addDays(7)->toDateString())
+            ->where(fn ($q) => $q->whereNull('closed_on')->orWhere('closed_on', '>=', $weekStart->toDateString()))
+            ->get(['starts_on', 'closed_on', 'status']);
+        $week = collect(range(0, 6))->map(function (int $i) use ($weekStart, $weekRows) {
+            $d = $weekStart->copy()->addDays($i);
+            $on = $weekRows->filter(fn ($t) => $t->starts_on->lte($d) && ($t->closed_on === null || $t->closed_on->gte($d)));
+
+            return [
+                'date' => $d,
+                'total' => $on->count(),
+                'open' => $on->filter(fn ($t) => $t->closed_on === null || $t->closed_on->gt($d))->count(),
+            ];
+        });
+
         return view('my.todos', [
             'day' => $day,
+            'week' => $week,
             'todos' => $this->forBoard($todos),
             /*
              * Work that has not started yet. The ask was a tracker for "all at

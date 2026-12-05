@@ -15,6 +15,7 @@
     }
 
     $sizes = [
+        'xs' => 'w-4 h-4 text-[8px]',
         'sm' => 'w-7 h-7 text-[10px]',
         'md' => 'w-10 h-10 text-sm',
         'lg' => 'w-16 h-16 text-xl',
