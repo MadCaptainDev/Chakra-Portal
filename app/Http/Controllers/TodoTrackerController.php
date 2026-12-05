@@ -66,7 +66,7 @@ class TodoTrackerController extends Controller
         }
 
         $todos = Todo::whereIn('user_id', $team->pluck('id'))
-            ->notSetup()
+            ->todoBoard()
             ->onDay($day)
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($venture, fn ($query) => $query->where('venture', $venture))

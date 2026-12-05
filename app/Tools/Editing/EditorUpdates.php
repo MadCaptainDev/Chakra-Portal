@@ -60,7 +60,7 @@ class EditorUpdates extends Tool
         $board = app(EditorBoard::class)->only($only);
         $b = $board->board($board->moves(today()));
 
-        $queue = fn (bool $ready) => Todo::query()->whereNull('parent_id')->notSetup()->where('status', Todo::STATUS_COMPLETED)->whereNull('posted_at')
+        $queue = fn (bool $ready) => Todo::query()->whereNull('parent_id')->editing()->where('status', Todo::STATUS_COMPLETED)->whereNull('posted_at')
             ->when($only !== null, fn ($q) => $q->whereIn('user_id', $only))
             ->when($ready, fn ($q) => $q->whereNotNull('ready_at')->orderBy('publish_at'), fn ($q) => $q->whereNull('ready_at')->whereDate('closed_on', '>=', today()->subDays(14))->orderBy('closed_on'))
             ->with('user')->limit(20)->get()

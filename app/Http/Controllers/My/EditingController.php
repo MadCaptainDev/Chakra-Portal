@@ -109,6 +109,7 @@ class EditingController extends Controller
         }
 
         $todo = Todo::create([
+            'board' => Todo::BOARD_EDITING,
             'user_id' => $user->id,
             'assigned_by_id' => $user->id,
             'title' => $title,
@@ -395,6 +396,7 @@ class EditingController extends Controller
         $data = $request->validate(['title' => ['required', 'string', 'max:255']]);
 
         $fix = Todo::create([
+            'board' => Todo::BOARD_EDITING,
             'user_id' => $todo->user_id,
             'assigned_by_id' => $user->id,
             'parent_id' => $todo->id,
@@ -436,7 +438,7 @@ class EditingController extends Controller
     /** Videos on today's board: open ones, and anything finished or posted today. */
     private function cards(User $user): array
     {
-        return Todo::query()->notSetup()
+        return Todo::query()->editing()
             ->where('user_id', $user->id)
             ->whereNull('parent_id')
             ->where('status', '!=', Todo::STATUS_CANCELLED)
@@ -458,7 +460,7 @@ class EditingController extends Controller
      */
     private function teamReady(User $user): array
     {
-        return Todo::query()->notSetup()->whereNull('parent_id')->where('status', Todo::STATUS_COMPLETED)
+        return Todo::query()->editing()->whereNull('parent_id')->where('status', Todo::STATUS_COMPLETED)
             ->whereNotNull('ready_at')->whereNull('posted_at')->where('user_id', '!=', $user->id)
             ->with(['user:id,name,avatar_path', 'contentItem:id,venture'])->orderBy('publish_at')->get()
             ->map(fn (Todo $t) => self::visuals($t) + [
@@ -484,7 +486,7 @@ class EditingController extends Controller
      */
     private function teamReview(User $user): array
     {
-        return Todo::query()->notSetup()->whereNull('parent_id')->where('status', Todo::STATUS_COMPLETED)
+        return Todo::query()->editing()->whereNull('parent_id')->where('status', Todo::STATUS_COMPLETED)
             ->whereNull('ready_at')->whereNull('posted_at')->where('user_id', '!=', $user->id)
             ->whereDate('closed_on', '>=', today()->subDays(14))
             ->with(['user:id,name,avatar_path', 'contentItem:id,venture', 'updates', 'corrections'])->orderBy('closed_on')->orderBy('id')->get()
@@ -510,7 +512,7 @@ class EditingController extends Controller
      */
     private function editors(User $user): array
     {
-        $ids = Todo::query()->whereNull('parent_id')->where(fn ($q) => $q->whereNotNull('content_item_id')->orWhereNotNull('kind'))->notSetup()
+        $ids = Todo::query()->whereNull('parent_id')->where(fn ($q) => $q->whereNotNull('content_item_id')->orWhereNotNull('kind'))->editing()
             ->where('created_at', '>=', now()->subMonths(2))->distinct()->pluck('user_id')->push($user->id);
 
         return User::query()->whereIn('id', $ids)->where('role', '!=', User::ROLE_CLIENT)->orderBy('name')->get(['id', 'name'])

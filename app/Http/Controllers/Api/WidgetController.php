@@ -162,6 +162,7 @@ class WidgetController extends Controller
     {
         $open = Todo::query()
             ->where('user_id', $user->id)
+            ->where('board', Todo::BOARD_TODO)
             ->open()
             ->onDay($today)
             ->orderByRaw('due_on is null')

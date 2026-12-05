@@ -141,6 +141,7 @@ class WorkingAdminTest extends TestCase
         ]);
 
         $todo = Todo::create([
+            'board' => Todo::BOARD_TODO,
             'user_id' => $working->id,
             'assigned_by_id' => $working->id,
             'title' => 'Aron personal todo',

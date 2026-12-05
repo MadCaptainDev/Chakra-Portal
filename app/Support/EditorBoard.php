@@ -30,7 +30,7 @@ class EditorBoard
     {
         // Setup To-dos (Google Business Profile, ...) are not editing work.
         if ($column === 'user_id' && $query->getModel() instanceof \App\Models\Todo) {
-            $query->notSetup();
+            $query->editing();
         }
 
         return $this->only === null ? $query : $query->whereIn($column, $this->only);

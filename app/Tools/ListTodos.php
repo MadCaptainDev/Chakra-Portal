@@ -49,7 +49,7 @@ class ListTodos extends Tool
             ? Todo::where('assigned_by_id', $subject->id)->where('user_id', '!=', $subject->id)
             : Todo::where('user_id', $subject->id);
 
-        $query->onDay($day)->with(['user', 'assignedBy']);
+        $query->where('board', Todo::BOARD_TODO)->onDay($day)->with(['user', 'assignedBy']);
 
         if ($arguments['open_only'] ?? false) {
             $query->open();

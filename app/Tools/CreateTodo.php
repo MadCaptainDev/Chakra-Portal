@@ -54,6 +54,7 @@ class CreateTodo extends Tool
         $todo = Todo::create([
             'user_id' => $subject->id,
             'assigned_by_id' => $user->id,
+            'board' => Todo::BOARD_TODO,
             'title' => $arguments['title'],
             'venture' => $this->client($arguments['client'] ?? null),
             'notes' => $arguments['notes'] ?? null,

@@ -121,7 +121,7 @@ class EditorUpdatesController extends Controller
 
         $todos = Todo::query()
             ->whereNull('parent_id')
-            ->notSetup()
+            ->editing()
             ->whereIn('id', $touched->merge($onBoard)->unique()->values())
             ->when($this->only !== null, fn ($q) => $q->whereIn('user_id', $this->only))
             ->with(['user', 'contentItem', 'updates.user', 'corrections.updates.user'])
@@ -149,7 +149,7 @@ class EditorUpdatesController extends Controller
         // Client setup To-dos are not videos: they live on To-dos, grouped by client.
         return Todo::query()
             ->whereNull('parent_id')
-            ->notSetup()
+            ->editing()
             ->where('status', Todo::STATUS_COMPLETED)
             ->whereNull('posted_at')
             ->when($ready,
@@ -168,7 +168,7 @@ class EditorUpdatesController extends Controller
      */
     private function uploadable(User $user): Collection
     {
-        return Todo::query()->whereNull('parent_id')->notSetup()
+        return Todo::query()->whereNull('parent_id')->editing()
             ->whereIn('status', [Todo::STATUS_WAITING, Todo::STATUS_STARTED, Todo::STATUS_BLOCKED, Todo::STATUS_COMPLETED])
             ->whereNull('posted_at')
             ->where(fn ($q) => $q->where('user_id', $user->id)->when($this->only === null || count($this->only) > 1,
@@ -197,6 +197,7 @@ class EditorUpdatesController extends Controller
         } else {
             $title = trim($data['title']);
             $card = Todo::create([
+                'board' => Todo::BOARD_EDITING,
                 'user_id' => $user->id, 'assigned_by_id' => $user->id, 'title' => $title, 'kind' => 'post',
                 'venture' => \App\Support\ClientGuess::forTitle($title),
                 'starts_on' => today()->toDateString(), 'due_on' => today()->toDateString(),

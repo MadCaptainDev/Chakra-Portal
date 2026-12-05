@@ -98,6 +98,7 @@ class Todo extends Model
         'parent_id',
         'content_item_id',
         'kind',
+        'board',
         'post_url',
     ];
 
@@ -165,6 +166,15 @@ class Todo extends Model
     /** Mandatory setup for a DM client (Google Business Profile, Meta ad account, ...). */
     public const KIND_SETUP = 'setup';
 
+    /*
+     * Which screen a row belongs to. To-dos (My To-dos, the tracker) and
+     * editing videos (My Editing, Editor Updates, reviews) share this table;
+     * this column is what keeps each off the other's board.
+     */
+    public const BOARD_TODO = 'todo';
+
+    public const BOARD_EDITING = 'editing';
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -217,6 +227,20 @@ class Todo extends Model
      */
     protected static function booted(): void
     {
+        // Videos are made in many places (the editing board, reviews, Editor
+        // Updates, the Planner app); plain to-dos in two (My To-dos and the
+        // create_todo tool), which say so. So an unmarked row is a video --
+        // except client setup, which lives on the To-dos screen. A correction
+        // always goes with its video.
+        static::creating(function (self $todo) {
+            if ($todo->kind === self::KIND_SETUP) {
+                $todo->board = self::BOARD_TODO;
+            } elseif ($todo->parent_id || isset(self::KINDS[$todo->kind ?? ''])) {
+                $todo->board = self::BOARD_EDITING;
+            }
+            $todo->board ??= self::BOARD_EDITING;
+        });
+
         // A setup To-do finished from the To do list ticks the client's
         // mandatory-setup checklist too. See App\Support\ClientSetup.
         static::saved(function (self $todo) {
@@ -327,6 +351,19 @@ class Todo extends Model
             ->where(fn (Builder $q) => $q
                 ->whereNull('closed_on')
                 ->orWhere('closed_on', '>=', $day->toDateString()));
+    }
+
+    /** Only editing videos (and their corrections): My Editing, Editor Updates, reviews. */
+    public function scopeEditing(Builder $query): void
+    {
+        $query->where('todos.board', self::BOARD_EDITING);
+    }
+
+    /** Only plain to-dos -- no videos, no client-setup items (those render as checklists). */
+    public function scopeTodoBoard(Builder $query): void
+    {
+        $query->where('todos.board', self::BOARD_TODO)
+            ->where(fn (Builder $q) => $q->whereNull('kind')->orWhere('kind', '!=', self::KIND_SETUP));
     }
 
     /** Leaves out mandatory-setup To-dos: they are not videos, so not for the editing and review boards. */

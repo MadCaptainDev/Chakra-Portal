@@ -34,7 +34,7 @@ class DashboardController extends Controller
          * line that gets somebody to open it, which a feature nobody is
          * reminded of does not get.
          */
-        $todosToday = Todo::where('user_id', $user->id)->onDay(today())->open()->get();
+        $todosToday = Todo::where('user_id', $user->id)->where('board', Todo::BOARD_TODO)->onDay(today())->open()->get();
 
         /*
          * No per-type or per-day breakdown here on purpose. The timesheet screen

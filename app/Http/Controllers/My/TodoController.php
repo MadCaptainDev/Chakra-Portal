@@ -35,7 +35,7 @@ class TodoController extends Controller
         $user = $request->user();
         $day = PeriodInput::day($request->query('date'));
 
-        $todos = $this->baseQuery($user->id)->notSetup()->onDay($day)->get();
+        $todos = $this->baseQuery($user->id)->todoBoard()->onDay($day)->get();
 
         return view('my.todos', [
             'day' => $day,
@@ -47,7 +47,7 @@ class TodoController extends Controller
              */
             'later' => $this->forBoard(
                 $this->baseQuery($user->id)
-                    ->notSetup()
+                    ->todoBoard()
                     ->open()
                     ->where('starts_on', '>=', $day->copy()->addDay()->toDateString())
                     ->get()
@@ -60,7 +60,7 @@ class TodoController extends Controller
             'assigned' => $this->forBoard(
                 Todo::where('assigned_by_id', $user->id)
                     ->where('user_id', '!=', $user->id)
-                    ->notSetup()
+                    ->todoBoard()
                     ->onDay($day)
                     ->with(['updates.user', 'user', 'reviewer'])
                     ->withCount(['updates as deferrals_count' => fn ($query) => $query->where('action', TodoUpdate::MOVED)])
@@ -84,6 +84,7 @@ class TodoController extends Controller
     {
         $data = $this->validated($request, creating: true);
         $data['assigned_by_id'] = $request->user()->id;
+        $data['board'] = Todo::BOARD_TODO;
 
         $todo = Todo::create($data);
 

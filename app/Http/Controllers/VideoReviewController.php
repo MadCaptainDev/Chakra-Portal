@@ -878,6 +878,7 @@ class VideoReviewController extends Controller
     {
         $card = $video->todo;
         $fix = Todo::create([
+            'board' => Todo::BOARD_EDITING,
             'user_id' => $card->user_id,
             'assigned_by_id' => $by->id,
             'parent_id' => $card->id,

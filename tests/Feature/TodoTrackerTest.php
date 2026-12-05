@@ -43,6 +43,7 @@ class TodoTrackerTest extends TestCase
     private function todo(User $user, array $overrides = []): Todo
     {
         $todo = Todo::create(array_merge([
+            'board' => Todo::BOARD_TODO,
             'user_id' => $user->id,
             'assigned_by_id' => $user->id,
             'title' => 'Edit the teaser',
