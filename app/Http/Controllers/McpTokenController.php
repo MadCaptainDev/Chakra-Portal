@@ -18,6 +18,8 @@ class McpTokenController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
+        abort_if($request->user()->isClient(), 403);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:60'],
         ]);

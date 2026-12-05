@@ -55,6 +55,7 @@
                      stub -- three gap-3 gaps plus a logo left it almost no
                      room. --}}
                 <div class="shrink-0 flex items-center">
+                    @unless (auth()->user()?->isClient())
                     <button type="button" @click="$dispatch('open-command-palette')"
                             class="shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-lg text-brand-100 hover:bg-white/10 hover:text-white transition"
                             aria-label="Search">
@@ -62,6 +63,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
                         </svg>
                     </button>
+                    @endunless
 
                     @include('layouts._notification-bell')
 
@@ -114,6 +116,7 @@
                          edge on a wide screen while the content it belongs to
                          stopped short of it. --}}
                     <div class="mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-end">
+                        @unless (auth()->user()?->isClient())
                         <button type="button" @click="$dispatch('open-command-palette')"
                                 class="inline-flex items-center gap-2 h-8 pl-2.5 pr-3 rounded-lg text-xs text-brand-100/60 border border-white/10 hover:border-white/20 hover:text-brand-100 transition">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
@@ -122,6 +125,7 @@
                             Quick jump
                             <kbd class="ml-1 text-[10px] font-semibold border border-white/10 rounded px-1 py-0.5">⌘K</kbd>
                         </button>
+                        @endunless
 
                         {{-- -mr-2.5 pulls the bell's 44px tap target back so its
                              icon lines up with the content edge, not its

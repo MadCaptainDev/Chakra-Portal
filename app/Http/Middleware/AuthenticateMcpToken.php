@@ -43,6 +43,11 @@ class AuthenticateMcpToken
                 ->header('WWW-Authenticate', 'Bearer realm="Chakra Portal", resource_metadata="'.route('mcp.oauth.protected-resource').'"');
         }
 
+        // Clients never reach the MCP tools (the OAuth sign-in refuses them too).
+        if ($token->user->isClient()) {
+            return $this->refuse('Only studio staff can connect an AI app to the portal.', 403);
+        }
+
         // An admin can switch someone's MCP access off without revoking every
         // token they hold (Developer → Limits).
         if (! McpUserLimit::for($token->user)->enabled) {

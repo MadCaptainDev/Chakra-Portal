@@ -24,7 +24,7 @@
                 <div class="max-w-xl">
                     <h2 class="text-lg font-medium text-white">Password</h2>
                     <p class="mt-1 text-sm text-brand-100/70">
-                        Ask the studio to reset your password — they can set a new one from the Users screen.
+                        {{ $user->isClient() ? 'Ask the studio to reset your password.' : 'Ask the studio to reset your password — they can set a new one from the Users screen.' }}
                     </p>
                 </div>
             </x-card>
@@ -58,11 +58,15 @@
             </div>
         </x-card>
 
-        <x-card class="p-4 sm:p-8">
-            <div class="max-w-xl">
-                @include('profile.partials.mcp-tokens')
-            </div>
-        </x-card>
+        {{-- Staff only: the MCP endpoint and its OAuth sign-in refuse
+             clients, so a client could make a token that never works. --}}
+        @unless ($user->isClient())
+            <x-card class="p-4 sm:p-8">
+                <div class="max-w-xl">
+                    @include('profile.partials.mcp-tokens')
+                </div>
+            </x-card>
+        @endunless
 
         @if ($user->isAdmin())
             <x-card class="p-4 sm:p-8">
