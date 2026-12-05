@@ -40,22 +40,16 @@
 </header>
 
 <main class="px-4 sm:px-6 py-8 sm:py-12">
-    <div class="mx-auto max-w-3xl mb-5">
-        <h1 class="sr-only">Brand brief — {{ $client->display_name ?: $client->name }}</h1>
-        <p class="max-w-2xl text-sm text-brand-100/70 leading-relaxed">
-            Help us understand your brand better so we can create content and marketing strategies that are right for
-            <span class="font-semibold text-white">{{ $client->display_name ?: $client->name }}</span>. It takes about ten minutes, and you can stop and come back any time.
-        </p>
-    </div>
+    <h1 class="sr-only">Brand brief — {{ $client->display_name ?: $client->name }}</h1>
 
     @if (session('status'))
-        <div class="mx-auto max-w-3xl mb-4 rounded-xl bg-brand-400/15 ring-1 ring-brand-400/25 px-4 py-3 text-sm text-brand-100" role="status">
+        <div class="mx-auto max-w-5xl mb-4 rounded-xl bg-brand-400/15 ring-1 ring-brand-400/25 px-4 py-3 text-sm text-brand-100" role="status">
             {{ session('status') }}
         </div>
     @endif
 
     @if ($errors->any())
-        <div class="mx-auto max-w-3xl mb-4 rounded-xl bg-red-500/10 ring-1 ring-red-400/30 px-4 py-3 text-sm text-red-200">
+        <div class="mx-auto max-w-5xl mb-4 rounded-xl bg-red-500/10 ring-1 ring-red-400/30 px-4 py-3 text-sm text-red-200">
             Some answers still need attention — they are marked below.
         </div>
     @endif
@@ -73,7 +67,7 @@
 </main>
 
 <footer class="px-4 sm:px-6 pb-10">
-    <p class="mx-auto max-w-3xl text-xs text-brand-100/40">
+    <p class="mx-auto max-w-5xl text-xs text-brand-100/40">
         Questions? Reply to the message this link came from, or
         <a href="{{ route('privacy') }}" class="underline underline-offset-2 hover:text-brand-200">read how we handle your data</a>.
     </p>

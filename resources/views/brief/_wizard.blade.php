@@ -67,7 +67,7 @@
         titles: @js(array_column($steps, 'title')),
      })"
      x-init="init()"
-     class="mx-auto max-w-3xl">
+     class="mx-auto w-full max-w-5xl">
 
     {{-- Step rail. Completed steps stay clickable so a client can go back and
          fix an answer; steps ahead are inert until reached. Collapses to the
@@ -87,6 +87,13 @@
                 <div class="min-w-0 flex-1">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">Brand brief</p>
                     <h2 class="mt-0.5 break-words text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl">{{ $client->display_name ?: $client->name }}</h2>
+                    <p class="mt-1 text-sm text-brand-100/70">
+                        @if ($submitted)
+                            You can change any answer, any time. Tap Edit on a section.
+                        @else
+                            About ten minutes. Every answer saves itself, so you can stop and come back.
+                        @endif
+                    </p>
                 </div>
                 @if ($submitted)
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1.5 text-xs font-bold text-emerald-200 ring-1 ring-emerald-400/30">
@@ -174,19 +181,14 @@
 
         {{-- Review. Every step, every answer, each with a way back to it. --}}
         <div x-show="reviewing" x-cloak class="grid gap-4">
-            <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-5">
-                @if ($submitted)
-                    <h2 class="text-lg font-bold text-white">Everything you told us</h2>
-                    <p class="mt-1 text-sm text-brand-100/60">
-                        Your brief is complete. If anything about your brand changes, tap Edit on that section and send the changes.
-                    </p>
-                @else
+            @unless ($submitted)
+                <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-5">
                     <h2 class="text-lg font-bold text-white">Review your information</h2>
                     <p class="mt-1 text-sm text-brand-100/60">
                         Check anything that looks off before it reaches the team. You can still edit every section.
                     </p>
-                @endif
-            </div>
+                </div>
+            @endunless
 
             @foreach ($steps as $i => $step)
                 <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 overflow-hidden">
@@ -204,17 +206,15 @@
                             Edit
                         </button>
                     </div>
-                    <dl class="px-5 pb-4">
+                    <dl class="grid gap-x-8 px-5 pb-2 sm:grid-cols-2">
                         @foreach ($step['questions'] as $key => $q)
                             @continue (! BrandBrief::isVisible($key, $answers))
                             @php
                                 $shown = $brief->exists ? $brief->displayAnswer($key) : '';
                             @endphp
-                            <div class="py-3 border-b border-white/5 last:border-0">
+                            <div @class(['py-3 border-b border-white/5', 'sm:col-span-2' => mb_strlen($shown) > 140])>
                                 <dt class="text-xs text-brand-100/50 mb-1">{{ $q['label'] }}</dt>
-                                <dd class="text-sm leading-snug whitespace-pre-wrap {{ $shown !== '' ? 'text-white' : (($q['required'] ?? false) ? 'font-semibold text-amber-300' : 'text-brand-100/30') }}">
-                                    {{ $shown !== '' ? $shown : (($q['required'] ?? false) ? 'Still needed' : 'Not answered') }}
-                                </dd>
+                                <dd class="text-sm leading-relaxed whitespace-pre-line {{ $shown !== '' ? 'text-white' : (($q['required'] ?? false) ? 'font-semibold text-amber-300' : 'text-brand-100/30') }}">{{ $shown !== '' ? trim($shown) : (($q['required'] ?? false) ? 'Still needed' : 'Not answered') }}</dd>
                             </div>
                         @endforeach
                     </dl>

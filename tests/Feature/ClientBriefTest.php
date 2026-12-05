@@ -113,7 +113,7 @@ class ClientBriefTest extends TestCase
         $page->assertSee('data-testid="brief-client"', false)
             ->assertSee('Mahavir Timbers')
             ->assertSee('Submitted '.today()->format('j M Y'))
-            ->assertSee('Everything you told us')
+            ->assertSee('You can change any answer, any time.')
             ->assertSee('review: true', false)
             ->assertDontSee('Needs answers');
     }
