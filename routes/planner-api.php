@@ -57,6 +57,11 @@ Route::prefix('api/planner')->name('api.planner.')->group(function () {
         Route::post('shoot-videos/{shootVideo}/footage-copied', [PlannerOffloadController::class, 'footageCopied'])->middleware(\Illuminate\Routing\Middleware\SubstituteBindings::class)->whereNumber('shootVideo')->name('offload.footage-copied');
         Route::post('cameras/{serial}', [PlannerOffloadController::class, 'camera'])->where('serial', '[A-Za-z0-9._-]{1,64}')->name('offload.camera');
 
+        // Storage devices: drives plugged into this computer -- health, free
+        // space, footage folders (PlannerStorageController, App\Support\StorageDevices).
+        Route::get('storage', [\App\Http\Controllers\Api\Planner\PlannerStorageController::class, 'index'])->name('storage.index');
+        Route::post('storage/report', [\App\Http\Controllers\Api\Planner\PlannerStorageController::class, 'report'])->middleware('throttle:30,1')->name('storage.report');
+
         Route::get('items', [PlannerItemController::class, 'index'])->name('items.index');
         Route::get('items/{item}', [PlannerItemController::class, 'show'])->whereNumber('item')->name('items.show');
         Route::get('items/{item}/script', [\App\Http\Controllers\Api\Planner\PlannerScriptController::class, 'show'])->whereNumber('item')->name('items.script');

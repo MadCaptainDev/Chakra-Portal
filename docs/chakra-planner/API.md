@@ -720,3 +720,83 @@ Uploading the same version and platform again replaces it.
 - **Tables:** `planner_sessions`, `planner_settings`, `planner_releases`,
   `content_item_changes`; items are `content_items`.
 - **Tests:** `tests/Feature/PlannerApiTest.php`.
+
+## Storage devices (added 2026-12-05)
+
+The app reports the drives plugged into the computer it runs on, so the
+portal's **/storage** page shows each drive's health, free space, where it was
+last seen and which footage is on it. The portal decides what is healthy and
+alerts admins; the app only sends facts. Any signed-in teammate may report
+(same as card offload) — no Chakra Planner permission needed.
+
+### When to report
+
+- On app start, then every **15 minutes** while running.
+- Immediately when a removable drive / card is **mounted**.
+- Skip the system drive (the OS disk) and network shares other than a NAS the
+  user has marked in the app's settings.
+
+### GET `api/planner/storage`
+
+What the portal already knows (to show the names the studio gave each drive).
+
+```json
+{ "data": [ { "id": 3, "serial": "WX12345", "name": "Blue WD 4TB — Archive 1", "kind": "hdd",
+             "health": "good", "status": "active", "last_seen_at": "2026-12-05T10:15:00+05:30" } ] }
+```
+
+### POST `api/planner/storage/report`
+
+Throttled to 30 calls a minute. Up to 40 devices and 2,000 folders per device per call.
+
+```json
+{
+  "computer": "EDIT-PC-2",
+  "devices": [{
+    "serial": "WX12345",                      // required: the drive's hardware serial
+    "model": "WDC WD40NMZW",
+    "kind": "hdd",                             // hdd | ssd | sd_card | nas | other
+    "name": null,                              // optional; only used the first time the portal sees this serial
+    "capacity_bytes": 4000787030016,
+    "free_bytes": 1532000000000,
+    "smart": {                                 // omit entirely when SMART can't be read (most cards)
+      "passed": true,                          // overall SMART self-assessment
+      "health_percent": 92,                    // SSD life left / NVMe "percentage used" inverted
+      "temperature_c": 41,
+      "power_on_hours": 5120,
+      "reallocated_sectors": 0,                // attribute 5
+      "pending_sectors": 0                     // attribute 197
+    },
+    "folders": [                               // the footage folders: see below
+      { "path": "Mahavir/Nov - 2026", "size_bytes": 250000000000, "files_count": 640 }
+    ]
+  }]
+}
+```
+
+Response — one entry per device, with the portal's verdict:
+
+```json
+{ "data": [ { "id": 3, "serial": "WX12345", "name": "Blue WD 4TB — Archive 1",
+             "health": "good", "problem": null, "folders_matched": 12 } ] }
+```
+
+`problem` is `failing`, `warning`, `full` (under 10% free) or `null`. Show it
+in the app's tray / top bar when not null.
+
+**Reading SMART.** Windows: `Get-PhysicalDisk` + `Get-StorageReliabilityCounter`
+(Temperature, Wear, ReadErrorsUncorrected, PowerOnHours) or bundled
+`smartctl -j -a`. macOS: `smartctl -j -a` (bundle smartmontools; `diskutil info`
+only gives SMART Verified/Failing → `passed`). USB enclosures often hide SMART:
+then send no `smart` key — the portal shows "Not checked", never "Good".
+
+**Folders.** Send the folders two levels deep from the drive's root (e.g.
+`Mahavir/Nov - 2026`), with their total size and file count. Skip system
+folders (`$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`,
+`.Trashes`, `.fseventsd`). A report **replaces** the folder list the app sent
+last time for that drive; folders added by hand on the portal are kept. The
+portal matches each path to a client (by the client's footage folder prefix or
+name) and a month (`Nov - 2026`, `November 2026`, `2026-11`), so keep the
+studio's footage folder naming. Scanning sizes can be slow on big drives: run
+it in the background and send the report when done; send a quick report
+without `folders` first if needed (omitting `folders` leaves the list as it was).

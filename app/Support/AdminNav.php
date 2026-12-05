@@ -39,6 +39,7 @@ class AdminNav
                 self::module($user, 'shoots', ['shoots.*', 'equipment.*', 'my.shoots*'], 'shoots.calendar', [
                     self::gated($user, 'equipment.view', self::link('equipment', 'Equipment', 'briefcase', 'equipment.index', ['equipment.*'])),
                     self::link('my-shoots', 'Shoot updater', 'camera', 'my.shoots', ['my.shoots*']),
+                    $user->isAdmin() ? self::link('storage', 'Storage devices', 'desktop', 'storage.index', ['storage.*']) : null,
                 ]),
                 self::module($user, 'forecast'),
                 self::module($user, 'deliveries'),

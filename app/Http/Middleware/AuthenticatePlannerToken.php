@@ -32,7 +32,7 @@ class AuthenticatePlannerToken
         // me, logout); the planners themselves need Chakra Planner → View.
         // Card offload (api/planner/shoots, shoot-videos, cameras) is for
         // whoever holds the card, often crew, so it is open to them too.
-        $widgetOnly = $request->routeIs('api.planner.editing.*', 'api.planner.me', 'api.planner.logout', 'api.planner.editor-updates', 'api.planner.offload.*');
+        $widgetOnly = $request->routeIs('api.planner.editing.*', 'api.planner.me', 'api.planner.logout', 'api.planner.editor-updates', 'api.planner.offload.*', 'api.planner.storage.*');
         if (! $widgetOnly && ! $user->can('planner.view')) {
             return response()->json([
                 'message' => 'Your account can use the editing widget but not the planners. Ask an admin to tick Chakra Planner under Users → Permissions.',

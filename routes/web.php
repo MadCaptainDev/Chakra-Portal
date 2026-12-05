@@ -1191,6 +1191,17 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::delete('website/team/{member}', [\App\Http\Controllers\WebsiteController::class, 'destroyMember'])->name('website.team.destroy');
     // Money, on one screen: in, out, overdue, to come in, to pay. Admin only.
     Route::get('money', [\App\Http\Controllers\MoneyOverviewController::class, 'index'])->name('money.index');
+    // Storage devices: drives, SSDs, cards, NAS -- health, free space, footage (StorageController).
+    Route::controller(\App\Http\Controllers\StorageController::class)->prefix('storage')->name('storage.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('{device}', 'show')->whereNumber('device')->name('show');
+        Route::put('{device}', 'update')->whereNumber('device')->name('update');
+        Route::delete('{device}', 'destroy')->whereNumber('device')->name('destroy');
+        Route::post('{device}/reading', 'reading')->whereNumber('device')->name('reading');
+        Route::post('{device}/folders', 'storeFolder')->whereNumber('device')->name('folders.store');
+        Route::delete('{device}/folders/{folder}', 'destroyFolder')->whereNumber('device')->name('folders.destroy');
+    });
     // Sync all Instagram, as a queue (InstagramSyncQueue).
     Route::get('instagram-sync', [\App\Http\Controllers\InstagramSyncController::class, 'index'])->name('instagram-sync.index');
     Route::post('instagram-sync', [\App\Http\Controllers\InstagramSyncController::class, 'store'])->middleware('throttle:6,1')->name('instagram-sync.store');
