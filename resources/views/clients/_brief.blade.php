@@ -28,6 +28,7 @@
 
     $answers = $brief?->keyedAnswers() ?? collect();
     $given = $brief?->exists ? $brief->answerMap() : [];
+    $missingRequired = $brief?->exists ? $brief->missingRequired() : [];
 
     // Iterate the catalogue, not the rows: a question removed from BrandBrief
     // leaves its answers behind on purpose, and they must not resurface here
@@ -38,7 +39,7 @@
 
     // Groups that actually have something to show, with their answered count.
     $groups = collect(BrandBrief::sectionsForClient())
-        ->map(function (array $section, string $sectionKey) use ($show, $answers, $given, $brief) {
+        ->map(function (array $section, string $sectionKey) use ($show, $answers, $given, $brief, $missingRequired) {
             $questions = $show
                 ->filter(fn ($q) => $q['section'] === $sectionKey)
                 // A conditional question the client was never asked is not a
@@ -52,6 +53,9 @@
                     ->filter(fn (string $key) => $answers->get($key)?->isAnswered() ?? false)
                     ->count(),
                 'total' => $questions->count(),
+                // Done = no required question missing. Optional ones left
+                // blank do not make a finished brief look unfinished.
+                'complete' => ! array_intersect($questions->keys()->all(), $missingRequired),
             ];
         })
         ->reject(fn (array $group) => $group['questions']->isEmpty());
@@ -95,7 +99,7 @@
         <div class="overflow-x-auto -mx-1 px-1 pb-1 mb-4">
             <x-tab-nav model="group" :tabs="$groups->map(fn ($g) => [
                 'label' => $g['label'],
-                'count' => $g['answered'].'/'.$g['total'],
+                'count' => $g['complete'] ? '✓' : $g['answered'].'/'.$g['total'],
             ])->all()" />
         </div>
 

@@ -12,17 +12,16 @@
 <x-app-layout title="Brand Brief" dark>
     <div class="space-y-6 pb-10">
 
-        <div class="animate-rise-in">
-            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">{{ $client->name }}</p>
-            <h1 class="mt-1.5 text-3xl sm:text-4xl font-extrabold tracking-tight">Brand brief</h1>
-            <p class="mt-3 max-w-2xl text-sm sm:text-base text-brand-100/70 leading-relaxed">
+        <div class="animate-rise-in mx-auto max-w-3xl">
+            <h1 class="sr-only">Brand brief — {{ $client->display_name ?: $client->name }}</h1>
+            <p class="max-w-2xl text-sm sm:text-base text-brand-100/70 leading-relaxed">
                 Help us understand your brand better so we can create content and marketing strategies that are right
                 for your business. It takes about ten minutes, and you can stop and come back any time.
             </p>
         </div>
 
         @if ($brief->isSubmitted())
-            <div class="rounded-xl bg-white/5 ring-1 ring-white/10 p-4 flex items-start gap-3">
+            <div class="mx-auto max-w-3xl rounded-xl bg-white/5 ring-1 ring-white/10 p-4 flex items-start gap-3">
                 <x-icon name="check-circle" class="w-5 h-5 shrink-0 mt-0.5 text-brand-300" />
                 <div class="text-sm text-brand-100/80">
                     Sent to us on {{ $brief->submitted_at?->format('j M Y') }}. Anything below can still be changed —
@@ -33,6 +32,7 @@
 
         @include('brief._wizard', [
             'brief' => $brief,
+            'client' => $client,
             'saveUrl' => route('client.brief.update'),
             'submitUrl' => route('client.brief.submit'),
             'exitUrl' => route('client.dashboard'),

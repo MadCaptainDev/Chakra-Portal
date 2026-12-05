@@ -25,6 +25,33 @@
     $steps = BrandBrief::stepsForClient();
     $answered = $brief->exists ? $brief->requiredAnswered() : 0;
     $total = $brief->exists ? $brief->requiredTotal() : count(BrandBrief::requiredKeys());
+    $submitted = $brief->exists && $brief->isSubmitted();
+    $client = $client ?? $brief->client;
+
+    /*
+     * Which steps are really finished, from the saved answers -- not from
+     * how far this visit has clicked. Before this, a submitted brief opened
+     * on "Step 1 of 7" with every later step greyed out, which read as
+     * "not completed" to the very client who had completed it.
+     * A step is done when none of its required questions are missing and it
+     * has at least one answer (or the whole brief has been sent in).
+     */
+    $missing = $brief->exists ? $brief->missingRequired() : BrandBrief::requiredKeys();
+    $stepDone = array_map(function (array $step) use ($brief, $missing, $submitted) {
+        $keys = array_keys($step['questions']);
+        if (array_intersect($keys, $missing)) {
+            return false;
+        }
+
+        return $submitted || ($brief->exists && $brief->sectionProgress($step['id'])['answered'] > 0);
+    }, $steps);
+    $firstOpen = array_search(false, $stepDone, true);
+    $hasOld = old('_step') !== null;
+    $startAt = $hasOld ? (int) old('_step') : ($submitted || $firstOpen === false ? 0 : $firstOpen);
+    $furthest = $submitted || $firstOpen === false ? count($steps) - 1 : max($startAt, $firstOpen);
+    // A finished brief opens on its summary, not on question one.
+    $openOnReview = ! $hasOld && ($submitted || ($firstOpen === false && $brief->exists));
+    $pctNow = $total ? (int) round($answered / $total * 100) : 0;
 @endphp
 
 <div x-data="briefWizard({
@@ -32,7 +59,11 @@
         saveUrl: @js($saveUrl),
         answered: {{ $answered }},
         total: {{ $total }},
-        startAt: {{ (int) old('_step', 0) }},
+        startAt: {{ $startAt }},
+        furthest: {{ $furthest }},
+        review: {{ $openOnReview ? 'true' : 'false' }},
+        stepDone: @js(array_values(array_keys(array_filter($stepDone)))),
+        submitted: {{ $submitted ? 'true' : 'false' }},
         titles: @js(array_column($steps, 'title')),
      })"
      x-init="init()"
@@ -41,32 +72,61 @@
     {{-- Step rail. Completed steps stay clickable so a client can go back and
          fix an answer; steps ahead are inert until reached. Collapses to the
          bar alone on narrow screens, as the design specifies. --}}
+    {{-- Whose brief this is, and where it stands -- the first thing on the page. --}}
+    @if ($client)
+        <div class="relative mb-4 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600/40 via-brand-800/50 to-brand-900/70 p-5 ring-1 ring-white/10 sm:p-6" data-testid="brief-client">
+            <div class="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand-400/15 blur-3xl"></div>
+            <div class="relative flex flex-wrap items-center gap-4">
+                @if ($client->logoUrl())
+                    <img src="{{ $client->logoUrl() }}" alt="" class="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-white/15 sm:h-16 sm:w-16">
+                @else
+                    <span class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-400/20 text-xl font-extrabold text-brand-100 ring-2 ring-white/10 sm:h-16 sm:w-16">
+                        {{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($client->display_name ?: $client->name, 0, 1)) }}
+                    </span>
+                @endif
+                <div class="min-w-0 flex-1">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">Brand brief</p>
+                    <h2 class="mt-0.5 break-words text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl">{{ $client->display_name ?: $client->name }}</h2>
+                </div>
+                @if ($submitted)
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1.5 text-xs font-bold text-emerald-200 ring-1 ring-emerald-400/30">
+                        <x-icon name="check-circle" class="h-4 w-4" /> Submitted {{ $brief->submitted_at?->format('j M Y') }}
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1.5 text-xs font-bold text-amber-200 ring-1 ring-amber-400/30">
+                        <span x-text="answered"></span>&nbsp;of&nbsp;<span x-text="total"></span>&nbsp;required answered
+                    </span>
+                @endif
+            </div>
+        </div>
+    @endif
+
     <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-3.5 sm:p-4 mb-4">
         <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-            <p class="text-sm font-semibold text-white" x-text="reviewing ? 'Final review' : stepTitle"></p>
+            <p class="text-sm font-semibold text-white" x-text="reviewing ? (submitted ? 'Your brief' : 'Final review') : stepTitle"></p>
             <p class="text-xs text-brand-100/60"
-               x-text="reviewing ? 'All {{ count($steps) }} steps saved' : `Step ${step + 1} of {{ count($steps) }}`"></p>
+               x-text="reviewing ? (submitted ? 'All {{ count($steps) }} steps complete' : 'All {{ count($steps) }} steps saved') : `Step ${step + 1} of {{ count($steps) }}`"></p>
         </div>
 
-        <div class="hidden sm:flex flex-wrap items-center gap-1.5 mb-2.5" x-show="! reviewing">
+        <div class="-mx-1 mb-2.5 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
             @foreach ($steps as $i => $step)
                 @if ($i > 0)
-                    <span class="text-white/20"><x-icon name="chevron-right" class="w-3.5 h-3.5" /></span>
+                    <span class="shrink-0 text-white/20"><x-icon name="chevron-right" class="w-3.5 h-3.5" /></span>
                 @endif
                 <button type="button" @click="goTo({{ $i }})"
                         :disabled="{{ $i }} > furthest"
-                        class="inline-flex items-center gap-1.5 px-0.5 py-1 text-xs font-semibold transition-colors disabled:cursor-default"
-                        :class="step === {{ $i }} ? 'text-brand-200'
+                        class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-0.5 py-1 text-xs font-semibold transition-colors disabled:cursor-default"
+                        :class="step === {{ $i }} && ! reviewing ? 'text-brand-200'
                               : ({{ $i }} < furthest || done.includes({{ $i }}) ? 'text-brand-100/70 hover:text-white' : 'text-brand-100/30')">
                     <span class="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
-                          :class="step === {{ $i }} ? 'bg-brand-400 text-brand-900'
-                                : (done.includes({{ $i }}) ? 'bg-brand-400/25 text-brand-200' : 'bg-white/10 text-brand-100/40')">
-                        <template x-if="done.includes({{ $i }}) && step !== {{ $i }}">
+                          :class="step === {{ $i }} && ! reviewing ? 'bg-brand-400 text-brand-900'
+                                : (done.includes({{ $i }}) ? 'bg-emerald-400/25 text-emerald-200' : 'bg-white/10 text-brand-100/40')">
+                        <template x-if="done.includes({{ $i }}) && (step !== {{ $i }} || reviewing)">
                             <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.5">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                             </svg>
                         </template>
-                        <template x-if="! (done.includes({{ $i }}) && step !== {{ $i }})">
+                        <template x-if="! (done.includes({{ $i }}) && (step !== {{ $i }} || reviewing))">
                             <span>{{ $i + 1 }}</span>
                         </template>
                     </span>
@@ -115,16 +175,30 @@
         {{-- Review. Every step, every answer, each with a way back to it. --}}
         <div x-show="reviewing" x-cloak class="grid gap-4">
             <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 p-5">
-                <h2 class="text-lg font-bold text-white">Review your information</h2>
-                <p class="mt-1 text-sm text-brand-100/60">
-                    Check anything that looks off before it reaches the team. You can still edit every section.
-                </p>
+                @if ($submitted)
+                    <h2 class="text-lg font-bold text-white">Everything you told us</h2>
+                    <p class="mt-1 text-sm text-brand-100/60">
+                        Your brief is complete. If anything about your brand changes, tap Edit on that section and send the changes.
+                    </p>
+                @else
+                    <h2 class="text-lg font-bold text-white">Review your information</h2>
+                    <p class="mt-1 text-sm text-brand-100/60">
+                        Check anything that looks off before it reaches the team. You can still edit every section.
+                    </p>
+                @endif
             </div>
 
             @foreach ($steps as $i => $step)
                 <div class="rounded-2xl bg-white/5 ring-1 ring-white/10 overflow-hidden">
                     <div class="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10">
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-300">{{ $step['label'] }}</p>
+                        <p class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-300">
+                            @if ($stepDone[$i])
+                                <span class="grid h-4 w-4 place-items-center rounded-full bg-emerald-400/25 text-emerald-200"><svg class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg></span>
+                            @else
+                                <span class="rounded-full bg-amber-400/15 px-1.5 py-px text-[9px] tracking-wider text-amber-200">Needs answers</span>
+                            @endif
+                            {{ $step['label'] }}
+                        </p>
                         <button type="button" @click="goTo({{ $i }}); reviewing = false"
                                 class="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-white ring-1 ring-white/15 hover:bg-white/15">
                             Edit
@@ -138,7 +212,7 @@
                             @endphp
                             <div class="py-3 border-b border-white/5 last:border-0">
                                 <dt class="text-xs text-brand-100/50 mb-1">{{ $q['label'] }}</dt>
-                                <dd class="text-sm leading-snug whitespace-pre-wrap {{ $shown !== '' ? 'text-white' : 'text-brand-100/30' }}">
+                                <dd class="text-sm leading-snug whitespace-pre-wrap {{ $shown !== '' ? 'text-white' : (($q['required'] ?? false) ? 'font-semibold text-amber-300' : 'text-brand-100/30') }}">
                                     {{ $shown !== '' ? $shown : (($q['required'] ?? false) ? 'Still needed' : 'Not answered') }}
                                 </dd>
                             </div>
@@ -221,9 +295,11 @@
             document.addEventListener('alpine:init', () => {
                 Alpine.data('briefWizard', (config) => ({
                     step: config.startAt || 0,
-                    furthest: config.startAt || 0,
+                    furthest: config.furthest ?? config.startAt ?? 0,
                     done: [],
-                    reviewing: false,
+                    stepDone: config.stepDone || [],
+                    submitted: !! config.submitted,
+                    reviewing: !! config.review,
                     saving: false,
                     savedAt: null,
                     dirty: false,
@@ -247,9 +323,11 @@
                         });
                     },
 
+                    /* Required questions answered -- the truth, not how far this
+                       visit has clicked. A sent-in brief is 100%. */
                     get pct() {
-                        const reached = this.reviewing ? config.steps : this.step + 1;
-                        return Math.round((reached / config.steps) * 100);
+                        if (this.submitted) return 100;
+                        return this.total ? Math.round((this.answered / this.total) * 100) : 0;
                     },
 
                     get stepTitle() {
@@ -325,8 +403,9 @@
                     },
 
                     markDone() {
-                        this.done = [];
-                        for (let i = 0; i < this.step; i++) this.done.push(i);
+                        const done = new Set(this.stepDone);
+                        for (let i = 0; i < this.step; i++) done.add(i);
+                        this.done = [...done];
                     },
 
                     goTo(i) {
@@ -341,6 +420,7 @@
                         this.saveNow();
                         if (this.step === config.steps - 1) {
                             this.reviewing = true;
+                            this.furthest = config.steps - 1;
                         } else {
                             this.step += 1;
                             this.furthest = Math.max(this.furthest, this.step);

@@ -40,12 +40,11 @@
 </header>
 
 <main class="px-4 sm:px-6 py-8 sm:py-12">
-    <div class="mx-auto max-w-3xl mb-6">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">Client onboarding</p>
-        <h1 class="mt-1.5 text-3xl sm:text-4xl font-extrabold tracking-tight">Brand brief</h1>
-        <p class="mt-2 max-w-2xl text-sm text-brand-100/70 leading-relaxed">
+    <div class="mx-auto max-w-3xl mb-5">
+        <h1 class="sr-only">Brand brief — {{ $client->display_name ?: $client->name }}</h1>
+        <p class="max-w-2xl text-sm text-brand-100/70 leading-relaxed">
             Help us understand your brand better so we can create content and marketing strategies that are right for
-            {{ $client->name }}. It takes about ten minutes, and you can stop and come back any time.
+            <span class="font-semibold text-white">{{ $client->display_name ?: $client->name }}</span>. It takes about ten minutes, and you can stop and come back any time.
         </p>
     </div>
 
@@ -63,6 +62,7 @@
 
     @include('brief._wizard', [
         'brief' => $brief,
+        'client' => $client,
         'saveUrl' => route('brief.public.update', $token),
         'submitUrl' => route('brief.public.submit', $token),
         'exitUrl' => null,

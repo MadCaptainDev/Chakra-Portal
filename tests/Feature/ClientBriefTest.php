@@ -101,6 +101,33 @@ class ClientBriefTest extends TestCase
         return $answers;
     }
 
+    // -- A finished brief looks finished -----------------------------------
+
+    public function test_a_submitted_brief_shows_as_submitted_with_the_client_name_and_opens_on_the_summary(): void
+    {
+        $client = $this->client(['name' => 'Mahavir Timbers']);
+        $this->answered($client, $this->completePayload(), submitted: true);
+
+        $page = $this->actingAs($this->loginFor($client))->get(route('client.brief'))->assertOk();
+
+        $page->assertSee('data-testid="brief-client"', false)
+            ->assertSee('Mahavir Timbers')
+            ->assertSee('Submitted '.today()->format('j M Y'))
+            ->assertSee('Everything you told us')
+            ->assertSee('review: true', false)
+            ->assertDontSee('Needs answers');
+    }
+
+    public function test_an_unfinished_brief_reopens_at_the_first_step_still_missing_answers(): void
+    {
+        $client = $this->client();
+        $this->answered($client, ['about' => 'We sell silk sarees']);
+
+        $page = $this->actingAs($this->loginFor($client))->get(route('client.brief'))->assertOk();
+
+        $page->assertSee('review: false', false)->assertSee('required answered')->assertSee('Needs answers');
+    }
+
     // -- Authorization ----------------------------------------------------
 
     public function test_a_client_sees_only_their_own_brief(): void
