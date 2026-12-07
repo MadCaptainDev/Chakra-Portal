@@ -35,6 +35,8 @@ class WhatsappAutomation extends Model
 
     public const NEW_INBOUND = 'new_inbound';
 
+    public const DM_INSTAGRAM = 'dm_instagram';
+
     /** Generic staff alert, used outside the 24h window when an automation has no template of its own. */
     public const TEMPLATE_PORTAL_ALERT = 'portal_alert_v1';
 
@@ -160,6 +162,20 @@ class WhatsappAutomation extends Model
             'reply_label' => 'Automatic reply to the new contact',
             'editable' => true,
             'sample' => ['name' => 'Priya', 'phone' => '919876543210', 'text' => 'Hi, do you shoot reels for restaurants?'],
+        ],
+        self::DM_INSTAGRAM => [
+            'label' => 'DM client Instagram not connected',
+            'description' => 'Every day from 10 AM: each DM client whose Instagram is not connected, or has expired, with the one-use link to send them. Each account manager hears about their own clients; admins (if ticked) about all. Bell + WhatsApp. Stops by itself once every DM client is connected.',
+            'audience' => 'staff',
+            'enabled' => true,
+            'recipients' => ['account_manager' => true, 'admins' => true, 'users' => []],
+            'kinds' => ['account_manager', 'admins', 'users'],
+            'recipients_label' => 'Send to',
+            'message' => "📸 Instagram not connected for {count} DM client(s). Send them their link:\n{list}",
+            'placeholders' => ['count' => 'How many clients', 'list' => 'One line per client with its link'],
+            'template' => self::TEMPLATE_PORTAL_ALERT,
+            'editable' => true,
+            'sample' => ['count' => '2', 'list' => "• SVA Gold (expired): https://chakragroups.in/ig/…\n• Vinu Priya (never connected): https://chakragroups.in/ig/…"],
         ],
     ];
 

@@ -247,8 +247,10 @@ class ClientSetup
     private static function autoState(Client $client): array
     {
         return [
-            'instagram' => SocialAccount::query()->where('client_id', $client->id)
-                ->where('platform', SocialAccount::PLATFORM_INSTAGRAM)->whereNotNull('access_token')->exists(),
+            // Expired or revoked is not connected: the portal cannot read it.
+            'instagram' => (bool) SocialAccount::query()->where('client_id', $client->id)
+                ->where('platform', SocialAccount::PLATFORM_INSTAGRAM)->get()
+                ->first(fn (SocialAccount $a) => ! $a->needsReconnect()),
             'brand_brief' => ClientBrief::query()->where('client_id', $client->id)->where('status', ClientBrief::STATUS_SUBMITTED)->exists(),
             'logo' => filled($client->logo_path),
             'credentials' => $client->credentials()->exists(),

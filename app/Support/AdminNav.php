@@ -43,7 +43,6 @@ class AdminNav
                 ]),
                 self::module($user, 'forecast'),
                 self::module($user, 'deliveries'),
-                $user->isAdmin() ? self::link('turnaround', 'Shoot to posted', 'trending-up', 'turnaround.index', ['turnaround.*']) : null,
                 self::module($user, 'announcements'),
                 self::module($user, 'competitors'),
             ],

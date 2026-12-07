@@ -146,3 +146,6 @@ Schedule::command('whatsapp:timesheet-report')->dailyAt('21:00')->timezone(confi
 
 // The iPhone app's EditingBoard Live Activity closes for the night.
 Schedule::command('live-activities:end-day')->dailyAt('23:00')->timezone(config('app.timezone'));
+
+// DM clients without a working Instagram connection (also sent on the first page visit after 10 AM).
+Schedule::command('instagram:dm-check')->dailyAt('10:00')->timezone(config('app.timezone'));

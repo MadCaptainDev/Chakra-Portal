@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 final class Recipients
 {
     /** @return Collection<int, User> */
-    public static function for(WhatsappAutomation $automation, ?Shoot $shoot = null): Collection
+    public static function for(WhatsappAutomation $automation, ?Shoot $shoot = null, ?\App\Models\Client $client = null): Collection
     {
         $kinds = $automation->definition()['kinds'];
         $users = collect();
@@ -27,6 +27,10 @@ final class Recipients
 
         if ($shoot && in_array('account_manager', $kinds, true) && $automation->wants('account_manager') && $shoot->client) {
             $users = $users->merge($shoot->client->loadMissing('teamMembers')->accountManagers());
+        }
+
+        if ($client && in_array('account_manager', $kinds, true) && $automation->wants('account_manager')) {
+            $users = $users->merge($client->loadMissing('teamMembers')->accountManagers());
         }
 
         if ($shoot && in_array('crew', $kinds, true) && $automation->wants('crew')) {

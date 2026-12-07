@@ -216,6 +216,7 @@ class InstagramConnectionController extends Controller
         }
 
         $client->forceFill(['instagram_link_token' => null])->save();
+        \App\Support\ClientSetup::sync($client);
 
         Log::info('Instagram reconnected from a link.', ['client_id' => $client->id, 'handle' => $account->handle()]);
 
