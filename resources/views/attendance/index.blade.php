@@ -51,7 +51,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="-mt-3 text-xs text-brand-100/50">Comp off: {{ $compOff['earned'] }} earned (Sundays/holidays worked) − {{ rtrim(rtrim(number_format($compOff['used'], 1), '0'), '.') }} taken. Joined {{ $joined?->format('j M Y') ?? '—' }}.</p>
+        <p class="-mt-3 text-xs text-brand-100/50">Comp off: {{ $compOff['earned'] }} earned (Sundays/holidays worked) − {{ rtrim(rtrim(number_format($compOff['used'], 1), '0'), '.') }} taken.</p>
 
         {{-- Month --}}
         <div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10 sm:p-6">

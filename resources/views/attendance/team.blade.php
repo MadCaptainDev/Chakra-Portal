@@ -2,7 +2,7 @@
 <x-app-layout title="Team attendance">
     <x-slot name="header">
         <x-page-header title="Team attendance" eyebrow="Team"
-                       subtitle="Live from timesheets and I'm-in taps. Approve leave, add holidays, set joining dates." />
+                       subtitle="Live from timesheets and I'm-in taps. Approve leave and add holidays." />
     </x-slot>
 
     <div class="space-y-6">
@@ -110,17 +110,9 @@
                 @endforeach
             </div>
 
-            {{-- Joining dates + mark present --}}
+            {{-- Mark present --}}
             <div class="space-y-3 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
-                <h3 class="font-semibold text-white">Joining dates</h3>
-                @foreach ($grid as $row)
-                    <form method="POST" action="{{ route('attendance.joined', $row['user']) }}" class="flex items-center gap-2 text-sm">@csrf
-                        <span class="min-w-0 flex-1 truncate text-white">{{ $row['user']->name }}</span>
-                        <input type="date" name="joined_on" value="{{ $row['user']->joined_on ? \Illuminate\Support\Carbon::parse($row['user']->joined_on)->toDateString() : '' }}" placeholder="{{ $row['joined']?->toDateString() }}" class="w-36 rounded-md border-white/15 bg-white/5 text-xs text-white">
-                        <button class="text-xs font-semibold text-brand-300">Save</button>
-                    </form>
-                @endforeach
-                <h3 class="pt-2 font-semibold text-white">Mark present</h3>
+                <h3 class="font-semibold text-white">Mark present</h3>
                 <form method="POST" x-data="{ u: '{{ $people->first()?->id }}' }" :action="'{{ url('attendance/team') }}/' + u + '/mark'" class="flex flex-wrap items-center gap-2">@csrf
                     <select x-model="u" class="rounded-md border-white/15 bg-white/5 text-xs text-white">@foreach ($people as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select>
                     <input type="date" name="day" required max="{{ today()->toDateString() }}" class="w-36 rounded-md border-white/15 bg-white/5 text-xs text-white">

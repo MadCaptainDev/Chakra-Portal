@@ -1230,13 +1230,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('website/team/{member}/toggle', [\App\Http\Controllers\WebsiteController::class, 'toggleMember'])->name('website.team.toggle');
     Route::post('website/team/{member}/move', [\App\Http\Controllers\WebsiteController::class, 'moveMember'])->name('website.team.move');
     Route::delete('website/team/{member}', [\App\Http\Controllers\WebsiteController::class, 'destroyMember'])->name('website.team.destroy');
-    // Attendance for the whole team: approvals, holidays, joining dates.
+    // Attendance for the whole team: approvals, holidays, marking present.
     Route::get('attendance/team', [\App\Http\Controllers\AttendanceController::class, 'team'])->name('attendance.team');
     Route::post('attendance/leave/{leave}/decide', [\App\Http\Controllers\AttendanceController::class, 'decide'])->name('attendance.leave.decide');
     Route::post('attendance/team/leave', [\App\Http\Controllers\AttendanceController::class, 'addLeave'])->name('attendance.leave.add');
     Route::post('attendance/holidays', [\App\Http\Controllers\AttendanceController::class, 'holiday'])->name('attendance.holiday');
     Route::delete('attendance/holidays/{holiday}', [\App\Http\Controllers\AttendanceController::class, 'removeHoliday'])->name('attendance.holiday.remove');
-    Route::post('attendance/team/{user}/joined', [\App\Http\Controllers\AttendanceController::class, 'joined'])->name('attendance.joined');
     Route::post('attendance/team/{user}/mark', [\App\Http\Controllers\AttendanceController::class, 'mark'])->name('attendance.mark');
     // Every employee's traffic light (Scorecard), month by month.
     Route::get('team-scores', [\App\Http\Controllers\TeamScoresController::class, 'index'])->name('team-scores.index');

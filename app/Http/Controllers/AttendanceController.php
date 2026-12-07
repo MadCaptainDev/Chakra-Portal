@@ -17,7 +17,7 @@ use Illuminate\View\View;
 
 /**
  * Attendance: my month, "I'm in / I'm leaving", leave and comp-off requests,
- * and (admins) the whole team with approvals, holidays and joining dates.
+ * and (admins) the whole team with approvals and holidays.
  */
 class AttendanceController extends Controller
 {
@@ -150,14 +150,6 @@ class AttendanceController extends Controller
         $holiday->delete();
 
         return back()->with('status', 'Holiday removed.');
-    }
-
-    public function joined(Request $request, User $user): RedirectResponse
-    {
-        $data = $request->validate(['joined_on' => ['nullable', 'date']]);
-        $user->forceFill(['joined_on' => $data['joined_on'] ?? null])->save();
-
-        return back()->with('status', $user->name.' joining date saved.');
     }
 
     /** An admin marking someone present on a day they forgot (or correcting). */
