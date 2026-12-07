@@ -115,7 +115,8 @@ class EmployeeSummary
     public static function finished(User $user, ?Carbon $from, ?Carbon $to): Collection
     {
         $me = self::key($user->name);
-        $to ??= today()->endOfDay();
+        // Nothing dated after today counts: a future-dated "Published" row is planned, not finished.
+        $to = ($to === null || $to->gt(today()->endOfDay())) ? today()->endOfDay() : $to;
 
         $notion = DB::table('content_items')
             ->whereIn('status', ['Published', 'Delivered'])->whereNotNull('published_date')->whereNotNull('editor')

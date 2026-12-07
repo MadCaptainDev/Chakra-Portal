@@ -174,8 +174,8 @@
                                                     @foreach ($d['videos'] as $v)
                                                         @php $tag = $v->kind === Todo::KIND_DELIVERED ? 'bg-teal-300/15 text-teal-200 ring-teal-300/20' : 'bg-brand-400/15 text-brand-200 ring-brand-400/20'; @endphp
                                                         <{{ $v->url ? 'a' : 'span' }} @if ($v->url) href="{{ $v->url }}" target="_blank" rel="noopener" @endif
-                                                           class="inline-flex max-w-[18rem] items-center gap-1 truncate rounded-md px-2 py-0.5 text-xs ring-1 {{ $tag }} {{ $v->url ? 'hover:brightness-125' : '' }}" title="{{ $v->title }}{{ $v->shared ? ' (shared with another editor)' : '' }}">
-                                                            <span class="truncate">{{ $v->client ? $v->client.' · ' : '' }}{{ $v->title }}</span>
+                                                           class="inline-flex max-w-[18rem] items-center gap-1 truncate rounded-md px-2 py-0.5 text-xs ring-1 {{ $tag }} {{ $v->url ? 'hover:brightness-125' : '' }}" title="{{ $v->client ? $v->client.' · ' : '' }}{{ $v->title }}{{ $v->shared ? ' (shared with another editor)' : '' }}">
+                                                            <span class="truncate">{{ $v->title }}</span>
                                                             @if ($v->shared)<span class="shrink-0 rounded bg-white/10 px-1 text-[10px] text-brand-100/70">shared</span>@endif
                                                         </{{ $v->url ? 'a' : 'span' }}>
                                                     @endforeach
