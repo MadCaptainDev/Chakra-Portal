@@ -122,6 +122,6 @@ class ScorecardTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $this->actingAs($admin)->get(route('users.index'))->assertOk()->assertSee('Gokul')->assertSee(route('users.show', $me));
         $this->actingAs($admin)->get(route('users.show', $me))->assertOk()
-            ->assertSee('Employee details')->assertSee('November 2026')->assertSee('Attendance by month')->assertDontSee('Comp off');
+            ->assertSee('Employee details')->assertSee('November 2026')->assertSee('Month by month')->assertDontSee('Comp off');
     }
 }

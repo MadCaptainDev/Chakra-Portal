@@ -19,6 +19,7 @@
         'sm' => 'w-7 h-7 text-[10px]',
         'md' => 'w-10 h-10 text-sm',
         'lg' => 'w-16 h-16 text-xl',
+        'xl' => 'w-20 h-20 text-2xl',
     ];
     $sizeClass = $sizes[$size] ?? $sizes['md'];
 @endphp
