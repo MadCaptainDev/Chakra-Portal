@@ -78,6 +78,7 @@ class AdminNav
             ],
             'Team & setup' => [
                 self::link('users', 'Users', 'user', 'users.index', ['users.*']),
+                self::link('team-scores', 'Team scores', 'trending-up', 'team-scores.index', ['team-scores.*']),
                 self::module($user, 'timesheets'),
                 self::gated($user, 'timesheets.view', self::link('work-report', 'Work Report', 'trending-up', 'work-report', ['work-report'])),
                 self::module($user, 'saas-products', ['saas-products.*', 'developer.saas-api'], null, [

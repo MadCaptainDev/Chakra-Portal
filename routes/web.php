@@ -1206,6 +1206,8 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('website/team/{member}/toggle', [\App\Http\Controllers\WebsiteController::class, 'toggleMember'])->name('website.team.toggle');
     Route::post('website/team/{member}/move', [\App\Http\Controllers\WebsiteController::class, 'moveMember'])->name('website.team.move');
     Route::delete('website/team/{member}', [\App\Http\Controllers\WebsiteController::class, 'destroyMember'])->name('website.team.destroy');
+    // Every employee's traffic light (Scorecard), month by month.
+    Route::get('team-scores', [\App\Http\Controllers\TeamScoresController::class, 'index'])->name('team-scores.index');
     // Money, on one screen: in, out, overdue, to come in, to pay. Admin only.
     Route::get('money', [\App\Http\Controllers\MoneyOverviewController::class, 'index'])->name('money.index');
     // Storage devices: drives, SSDs, cards, NAS -- health, free space, footage (StorageController).

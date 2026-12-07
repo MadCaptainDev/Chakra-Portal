@@ -40,6 +40,24 @@
             </a>
         </div>
 
+        {{-- My traffic light for last month (details on the profile page). --}}
+        @php $myCard = \App\Support\Scorecard::for($user, \App\Support\Scorecard::lastMonth()); @endphp
+        <a href="{{ route('profile.edit') }}" class="block animate-rise-in" data-dashboard-scorecard>
+            @php $dotc = ['green' => 'bg-emerald-400', 'amber' => 'bg-amber-400', 'red' => 'bg-red-400', 'none' => 'bg-white/30'][$myCard['light']]; @endphp
+            <div class="flex flex-wrap items-center gap-4 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 hover:bg-white/[0.07]">
+                <span class="h-5 w-5 shrink-0 rounded-full {{ $dotc }}"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-300">My scorecard · {{ $myCard['month']->format('F') }}</p>
+                    <p class="mt-0.5 text-sm text-brand-100/80">
+                        @foreach ($myCard['categories'] as $cat)
+                            <span class="mr-3 whitespace-nowrap">{{ $cat['label'] }} <strong class="tabular-nums text-white">{{ $cat['score'] ?? '—' }}</strong></span>
+                        @endforeach
+                    </p>
+                </div>
+                <p class="text-2xl font-extrabold tabular-nums text-white">{{ $myCard['total'] }}<span class="text-sm text-brand-100/50">/{{ $myCard['max'] }}</span></p>
+            </div>
+        </a>
+
         @include('my._instagram-reconnect')
 
         {{-- ——— Headline numbers ——— --}}

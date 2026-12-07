@@ -4,6 +4,12 @@
     </x-slot>
 
     <div class="space-y-6">
+        {{-- The employee's own traffic light: last month, with this month so far. --}}
+        @if ($user->logsWork())
+            <x-scorecard :card="\App\Support\Scorecard::for($user, \App\Support\Scorecard::lastMonth())"
+                         :current="\App\Support\Scorecard::for($user, now())" title="My scorecard" />
+        @endif
+
         <x-card class="p-4 sm:p-8">
             <div class="max-w-xl">
                 @include('profile.partials.update-profile-information-form')

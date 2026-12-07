@@ -1,0 +1,118 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EmployeeRecognition;
+use App\Models\TimesheetEntry;
+use App\Models\User;
+use App\Support\Scorecard;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class ScorecardTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const WEEK = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        Carbon::setTestNow('2026-12-07 12:00:00');
+    }
+
+    private function employee(string $name): User
+    {
+        return User::factory()->create(['name' => $name, 'role' => User::ROLE_EMPLOYEE, 'created_at' => '2026-10-01']);
+    }
+
+    private function log(User $user, string $day): void
+    {
+        TimesheetEntry::create(['user_id' => $user->id, 'worked_on' => $day, 'task' => 'Editing', 'minutes' => 60]);
+    }
+
+    private function onTime(User $user, string $day): void
+    {
+        EmployeeRecognition::create(['user_id' => $user->id, 'kind' => EmployeeRecognition::KIND_TIMESHEET_ON_TIME,
+            'source_key' => 'timesheet:'.$day, 'earned_on' => $day, 'points' => 1, 'note' => 'x']);
+    }
+
+    private function card(User $user, string $due, ?string $ready): void
+    {
+        DB::table('todos')->insert(['user_id' => $user->id, 'title' => 'SVA - Reel', 'board' => 'editing', 'kind' => 'reel',
+            'status' => 'completed', 'starts_on' => $due, 'due_on' => $due, 'ready_at' => $ready, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public function test_attendance_ignores_days_nobody_worked(): void
+    {
+        $me = $this->employee('Gokul');
+        $other = $this->employee('Sanjai');
+        foreach (self::WEEK as $d) {
+            $this->log($other, $d);
+            if ($d !== '2026-11-04') {
+                $this->log($me, $d);
+            }
+        }
+
+        $att = Scorecard::for($me, Scorecard::lastMonth())['categories']['attendance'];
+
+        // Only the 5 days the team worked count; 4 of 5 = 80% = 2 points.
+        $this->assertSame(2, $att['score']);
+        $this->assertStringContainsString('Worked 4 of 5', $att['why']);
+        $this->assertStringContainsString('4 Nov', $att['why']);
+    }
+
+    public function test_full_marks_is_green_and_too_little_work_is_left_out(): void
+    {
+        $me = $this->employee('Gokul');
+        foreach (self::WEEK as $d) {
+            $this->log($me, $d);
+            $this->onTime($me, $d);
+        }
+        $this->card($me, '2026-11-03', '2026-11-03 10:00:00');
+        $this->card($me, '2026-11-04', '2026-11-04 10:00:00');
+        $this->card($me, '2026-11-05', '2026-11-05 10:00:00');
+
+        $card = Scorecard::for($me, Scorecard::lastMonth());
+
+        $this->assertSame(5, $card['categories']['attendance']['score']);
+        $this->assertSame(5, $card['categories']['timesheet']['score']);
+        $this->assertSame(5, $card['categories']['delivery']['score']);
+        $this->assertNull($card['categories']['quality']['score']);
+        $this->assertSame([15, 15, 'green'], [$card['total'], $card['max'], $card['light']]);
+    }
+
+    public function test_late_videos_bring_it_down_to_red(): void
+    {
+        $me = $this->employee('Nitis');
+        foreach (self::WEEK as $d) {
+            $this->log($me, $d);
+        }
+        foreach (['2026-11-03', '2026-11-04', '2026-11-05'] as $d) {
+            $this->card($me, $d, '2026-11-20 10:00:00');
+        }
+
+        $card = Scorecard::for($me, Scorecard::lastMonth());
+
+        $this->assertSame(0, $card['categories']['delivery']['score']);
+        $this->assertSame('red', $card['light']); // 5 + 0 + 0 of 15
+    }
+
+    public function test_it_shows_on_profile_dashboard_and_admin_page(): void
+    {
+        $me = $this->employee('Gokul');
+        foreach (self::WEEK as $d) {
+            $this->log($me, $d);
+        }
+
+        $this->actingAs($me)->get(route('profile.edit'))->assertOk()->assertSee('My scorecard')->assertSee('Attendance');
+        $this->actingAs($me)->get(route('my.dashboard'))->assertOk()->assertSee('My scorecard');
+        $this->actingAs($me)->get(route('team-scores.index'))->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]))
+            ->get(route('team-scores.index'))->assertOk()->assertSee('Gokul')->assertSee('November 2026');
+    }
+}
