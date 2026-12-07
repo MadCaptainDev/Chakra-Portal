@@ -24,6 +24,7 @@ class AdminNav
         $groups = [
             'Today' => [
                 self::link('dashboard', 'Dashboard', 'home', 'dashboard', ['dashboard']),
+                self::link('calendar', 'My Calendar', 'calendar', 'calendar.index', ['calendar.*', 'meetings.*']),
                 self::link('editor-updates', 'Editor Updates', 'film-cut', 'editor-updates', ['editor-updates', 'editor-updates.editor', 'editors.*']),
                 self::link('reviews', 'Video review', 'check-circle', 'reviews.index', ['reviews.*']),
                 self::link('inbox-desk', 'Comment & Message Checker', 'chat-check', 'inbox-desk.index', ['inbox-desk.*']),
@@ -78,6 +79,7 @@ class AdminNav
             ],
             'Team & setup' => [
                 self::link('users', 'Users', 'user', 'users.index', ['users.*']),
+                self::link('attendance', 'Attendance', 'check-circle', 'attendance.team', ['attendance.team']),
                 self::link('team-scores', 'Team scores', 'trending-up', 'team-scores.index', ['team-scores.*']),
                 self::module($user, 'timesheets'),
                 self::gated($user, 'timesheets.view', self::link('work-report', 'Work Report', 'trending-up', 'work-report', ['work-report'])),

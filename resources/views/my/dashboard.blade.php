@@ -40,6 +40,31 @@
             </a>
         </div>
 
+        {{-- Log attendance and today's meetings, one tap from the dashboard. --}}
+        @php
+            $todayLog = \App\Models\AttendanceLog::where('user_id', $user->id)->where('day', today()->toDateString())->first();
+            $todayEvents = \App\Support\PersonalCalendar::events($user, today(), today())->get(today()->toDateString(), collect())->where('type', 'meeting');
+        @endphp
+        <div class="flex flex-wrap items-center gap-3 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10" data-dashboard-attendance>
+            <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-300">Attendance · today</p>
+                <p class="mt-0.5 text-sm text-brand-100/80">
+                    {{ $todayLog?->in_at ? 'In at '.$todayLog->in_at->format('g:i A').($todayLog->out_at ? ', out at '.$todayLog->out_at->format('g:i A') : '') : 'Not marked in yet' }}
+                    @foreach ($todayEvents as $e)
+                        · <a href="{{ $e['url'] }}" class="text-white hover:underline">{{ $e['starts']->format('g:i A') }} {{ $e['title'] }}</a>{{ $e['role'] ? ' ('.$e['role'].')' : '' }}
+                    @endforeach
+                </p>
+            </div>
+            @if (! $todayLog?->in_at)
+                <form method="POST" action="{{ route('attendance.tap') }}">@csrf<input type="hidden" name="action" value="in"><input type="hidden" name="where" value="office">
+                    <button class="min-h-[40px] rounded-md bg-emerald-500 px-4 text-xs font-semibold uppercase tracking-widest text-white hover:bg-emerald-400">I'm in</button></form>
+            @elseif (! $todayLog->out_at)
+                <form method="POST" action="{{ route('attendance.tap') }}">@csrf<input type="hidden" name="action" value="out">
+                    <button class="min-h-[40px] rounded-md bg-white/10 px-4 text-xs font-semibold uppercase tracking-widest text-white hover:bg-white/15">I'm leaving</button></form>
+            @endif
+            <a href="{{ route('calendar.index') }}" class="text-xs font-semibold text-brand-300 hover:text-white">My calendar →</a>
+        </div>
+
         {{-- My traffic light for last month (details on the profile page). --}}
         @php $myCard = \App\Support\Scorecard::for($user, \App\Support\Scorecard::lastMonth()); @endphp
         <a href="{{ route('profile.edit') }}" class="block animate-rise-in" data-dashboard-scorecard>

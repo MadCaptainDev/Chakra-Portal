@@ -76,29 +76,26 @@ class Scorecard
     }
 
     /**
-     * Working days this person was expected and logged nothing. Two days do
-     * not count: days before they started (their first timesheet entry, or
-     * their account if later) and days nobody on the team logged anything --
-     * the studio was closed, a holiday, not an absence.
+     * Working days this person was expected, and the ones with nothing
+     * logged -- straight from AttendanceBook, so approved leave, Sundays,
+     * holidays and days before joining are never counted against anyone.
      *
      * @return array{expected: \Illuminate\Support\Collection, absent: \Illuminate\Support\Collection}
      */
     public static function days(User $user, Carbon $month): array
     {
-        $first = DB::table('timesheet_entries')->where('user_id', $user->id)->min('worked_on');
-        $start = collect([$first ? Carbon::parse($first) : null, $user->created_at?->copy()])->filter()->min()?->startOfDay();
+        $to = $month->copy()->endOfMonth();
+        if ($to->gt(today())) {
+            $to = today()->subDay();
+        }
+        if ($to->lt($month)) {
+            return ['expected' => collect(), 'absent' => collect()];
+        }
 
-        $teamDays = DB::table('timesheet_entries')
-            ->where('status', '!=', \App\Models\TimesheetEntry::STATUS_CANCELLED)
-            ->whereBetween('worked_on', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-            ->distinct()->pluck('worked_on')->map(fn ($d) => substr((string) $d, 0, 10))->flip();
-
-        $expected = Attendance::workingDaysSoFar($month)
-            ->filter(fn (Carbon $d) => (! $start || $d->gte($start)) && $teamDays->has($d->toDateString()))
-            ->values();
-
-        $absentAll = Attendance::absencesFor($user, $month)->map->toDateString()->flip();
-        $absent = $expected->filter(fn (Carbon $d) => $absentAll->has($d->toDateString()))->values();
+        // Leave, Sundays, holidays and days before joining are not expected.
+        $book = AttendanceBook::days($user, $month, $to);
+        $expected = $book->whereIn('status', ['present', 'absent'])->map(fn ($d) => $d['date'])->values();
+        $absent = $book->where('status', 'absent')->map(fn ($d) => $d['date'])->values();
 
         return ['expected' => $expected, 'absent' => $absent];
     }

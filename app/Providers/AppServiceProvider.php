@@ -50,6 +50,14 @@ class AppServiceProvider extends ServiceProvider
         // does not run here): after any web page has been sent. See ReviewPulse.
         if (! $this->app->runningInConsole()) {
             $this->app->terminating(fn () => \App\Services\ReviewPulse::tick());
+            // Meeting reminders, same reason: at most once a minute after a page is sent.
+            $this->app->terminating(function () {
+                try {
+                    \App\Support\PersonalCalendar::remind();
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
         }
 
         // The monthly Gemini spend limit, on every Gemini call made through

@@ -175,8 +175,14 @@
             <x-sidebar-link icon="clock" :href="route('my.timesheet')" :active="request()->routeIs('my.timesheet*')">
                 My Timesheet
             </x-sidebar-link>
+            <x-sidebar-link icon="calendar" :href="route('calendar.index')" :active="request()->routeIs('calendar.*', 'meetings.*')">
+                My Calendar
+            </x-sidebar-link>
+            <x-sidebar-link icon="check-circle" :href="route('attendance.index')" :active="request()->routeIs('attendance.index')">
+                Attendance
+            </x-sidebar-link>
             <x-sidebar-link icon="calendar" :href="route('my.calendar')" :active="request()->routeIs('my.calendar')">
-                Calendar
+                Timesheet calendar
             </x-sidebar-link>
 
             {{-- Editors post and upload picture posts from Editor Updates (their own work). --}}
@@ -248,8 +254,11 @@
                 <x-sidebar-link icon="clock" :href="route('my.timesheet')" :active="request()->routeIs('my.timesheet*')">
                     My Timesheet
                 </x-sidebar-link>
+                <x-sidebar-link icon="check-circle" :href="route('attendance.index')" :active="request()->routeIs('attendance.index')">
+                    My Attendance
+                </x-sidebar-link>
                 <x-sidebar-link icon="calendar" :href="route('my.calendar')" :active="request()->routeIs('my.calendar')">
-                    Calendar
+                    Timesheet calendar
                 </x-sidebar-link>
                 @if ($user?->managesAnyone())
                     <x-sidebar-link icon="users" :href="route('my.team')" :active="request()->routeIs('my.team')">

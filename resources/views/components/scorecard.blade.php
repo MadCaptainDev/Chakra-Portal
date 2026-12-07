@@ -61,5 +61,5 @@
         </p>
     @endif
 
-    <p class="mt-3 text-[11px] text-brand-100/40">From the portal's own records: timesheets, editing cards and video reviews. Green is 80% or more, amber 60%, red below. Holidays (days nobody logged) don't count.</p>
+    <p class="mt-3 text-[11px] text-brand-100/40">From the portal's own records: timesheets, editing cards and video reviews. Green is 80% or more, amber 60%, red below. Leave, Sundays and holidays don't count against attendance.</p>
 </div>

@@ -22,6 +22,13 @@ class ScorecardTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         Carbon::setTestNow('2026-12-07 12:00:00');
+
+        // Holidays now come from the holidays list: close every other Nov working day.
+        for ($d = Carbon::parse('2026-11-01'); $d->month === 11; $d->addDay()) {
+            if (! $d->isSunday() && ! in_array($d->toDateString(), self::WEEK, true)) {
+                \App\Models\Holiday::create(['day' => $d->toDateString(), 'name' => 'Closed']);
+            }
+        }
     }
 
     private function employee(string $name): User
@@ -46,7 +53,7 @@ class ScorecardTest extends TestCase
             'status' => 'completed', 'starts_on' => $due, 'due_on' => $due, 'ready_at' => $ready, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    public function test_attendance_ignores_days_nobody_worked(): void
+    public function test_attendance_ignores_holidays(): void
     {
         $me = $this->employee('Gokul');
         $other = $this->employee('Sanjai');

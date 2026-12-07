@@ -149,3 +149,6 @@ Schedule::command('live-activities:end-day')->dailyAt('23:00')->timezone(config(
 
 // DM clients without a working Instagram connection (also sent on the first page visit after 10 AM).
 Schedule::command('instagram:dm-check')->dailyAt('10:00')->timezone(config('app.timezone'));
+
+// Meeting reminders (also sent after page views; PersonalCalendar::remind is once-a-minute safe).
+Schedule::call(fn () => \App\Support\PersonalCalendar::remind())->name('meetings-remind')->everyMinute();

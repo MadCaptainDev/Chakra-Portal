@@ -336,6 +336,30 @@ Route::middleware('auth')->group(function () {
 });
 
 /*
+ * Attendance and the personal calendar (staff). Presence comes from the
+ * timesheet; see App\Support\AttendanceBook and App\Support\PersonalCalendar.
+ */
+Route::middleware('auth')->group(function () {
+    Route::get('attendance', [\App\Http\Controllers\AttendanceController::class, 'index'])->name('attendance.index');
+    Route::post('attendance/tap', [\App\Http\Controllers\AttendanceController::class, 'tap'])->name('attendance.tap');
+    Route::post('attendance/leave', [\App\Http\Controllers\AttendanceController::class, 'applyLeave'])->name('attendance.leave');
+    Route::delete('attendance/leave/{leave}', [\App\Http\Controllers\AttendanceController::class, 'cancelLeave'])->name('attendance.leave.cancel');
+
+    Route::get('calendar', [\App\Http\Controllers\MeetingController::class, 'calendar'])->name('calendar.index');
+    Route::post('calendar/feed/reset', [\App\Http\Controllers\MeetingController::class, 'resetFeed'])->name('calendar.feed.reset');
+    Route::get('meetings/create', [\App\Http\Controllers\MeetingController::class, 'create'])->name('meetings.create');
+    Route::post('meetings', [\App\Http\Controllers\MeetingController::class, 'store'])->name('meetings.store');
+    Route::get('meetings/{meeting}/edit', [\App\Http\Controllers\MeetingController::class, 'edit'])->name('meetings.edit');
+    Route::put('meetings/{meeting}', [\App\Http\Controllers\MeetingController::class, 'update'])->name('meetings.update');
+    Route::delete('meetings/{meeting}', [\App\Http\Controllers\MeetingController::class, 'destroy'])->name('meetings.destroy');
+    Route::get('meetings/{meeting}/{day}', [\App\Http\Controllers\MeetingController::class, 'session'])->where('day', '\d{4}-\d{2}-\d{2}')->name('meetings.session');
+    Route::post('meetings/{meeting}/{day}/act', [\App\Http\Controllers\MeetingController::class, 'act'])->where('day', '\d{4}-\d{2}-\d{2}')->name('meetings.act');
+    Route::put('meetings/{meeting}/{day}/notes', [\App\Http\Controllers\MeetingController::class, 'notes'])->where('day', '\d{4}-\d{2}-\d{2}')->name('meetings.notes');
+});
+// The .ics subscription Google / iPhone read: the token is the credential.
+Route::get('calendar/feed/{token}.ics', [\App\Http\Controllers\MeetingController::class, 'feed'])->middleware('throttle:60,1')->name('calendar.feed');
+
+/*
  * Where Instagram returns a client after they authorise.
  *
  * One fixed path with no {client}, because Meta matches the redirect URI
@@ -1206,6 +1230,14 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('website/team/{member}/toggle', [\App\Http\Controllers\WebsiteController::class, 'toggleMember'])->name('website.team.toggle');
     Route::post('website/team/{member}/move', [\App\Http\Controllers\WebsiteController::class, 'moveMember'])->name('website.team.move');
     Route::delete('website/team/{member}', [\App\Http\Controllers\WebsiteController::class, 'destroyMember'])->name('website.team.destroy');
+    // Attendance for the whole team: approvals, holidays, joining dates.
+    Route::get('attendance/team', [\App\Http\Controllers\AttendanceController::class, 'team'])->name('attendance.team');
+    Route::post('attendance/leave/{leave}/decide', [\App\Http\Controllers\AttendanceController::class, 'decide'])->name('attendance.leave.decide');
+    Route::post('attendance/team/leave', [\App\Http\Controllers\AttendanceController::class, 'addLeave'])->name('attendance.leave.add');
+    Route::post('attendance/holidays', [\App\Http\Controllers\AttendanceController::class, 'holiday'])->name('attendance.holiday');
+    Route::delete('attendance/holidays/{holiday}', [\App\Http\Controllers\AttendanceController::class, 'removeHoliday'])->name('attendance.holiday.remove');
+    Route::post('attendance/team/{user}/joined', [\App\Http\Controllers\AttendanceController::class, 'joined'])->name('attendance.joined');
+    Route::post('attendance/team/{user}/mark', [\App\Http\Controllers\AttendanceController::class, 'mark'])->name('attendance.mark');
     // Every employee's traffic light (Scorecard), month by month.
     Route::get('team-scores', [\App\Http\Controllers\TeamScoresController::class, 'index'])->name('team-scores.index');
     // Money, on one screen: in, out, overdue, to come in, to pay. Admin only.
