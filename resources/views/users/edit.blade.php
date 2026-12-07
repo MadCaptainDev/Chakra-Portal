@@ -70,6 +70,14 @@
                 </div>
 
                 <div>
+                    <x-input-label for="joined_on" value="Joining date" />
+                    <x-text-input id="joined_on" name="joined_on" type="date" class="mt-1 block w-full"
+                                  :value="old('joined_on', $user->joined_on?->toDateString())" />
+                    <p class="mt-1 text-xs text-brand-100/60">Attendance counts from this day. The salary record shows the same date.</p>
+                    <x-input-error class="mt-2" :messages="$errors->get('joined_on')" />
+                </div>
+
+                <div>
                     <x-input-label for="bio" value="Bio" />
                     <textarea
                         id="bio"

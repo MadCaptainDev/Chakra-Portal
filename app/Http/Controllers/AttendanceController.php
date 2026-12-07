@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendanceLog;
-use App\Models\Holiday;
 use App\Models\Leave;
 use App\Models\User;
 use App\Notifications\MeetingNotice;
@@ -17,7 +16,7 @@ use Illuminate\View\View;
 
 /**
  * Attendance: my month, "I'm in / I'm leaving", leave and comp-off requests,
- * and (admins) the whole team with approvals and holidays.
+ * and (admins) the whole team with approvals.
  */
 class AttendanceController extends Controller
 {
@@ -38,10 +37,8 @@ class AttendanceController extends Controller
             'month' => $month,
             'days' => $days,
             'summary' => AttendanceBook::summary($days),
-            'compOff' => AttendanceBook::compOff($user),
             'today' => AttendanceLog::where('user_id', $user->id)->where('day', today()->toDateString())->first(),
             'leaves' => Leave::where('user_id', $user->id)->latest('from_date')->limit(20)->get(),
-            'joined' => AttendanceBook::joinedOn($user),
         ]);
     }
 
@@ -98,7 +95,6 @@ class AttendanceController extends Controller
             'user' => $u,
             'days' => $days = AttendanceBook::days($u, $month->copy()->startOfMonth(), $month->copy()->endOfMonth()),
             'summary' => AttendanceBook::summary($days),
-            'comp' => AttendanceBook::compOff($u),
             'joined' => AttendanceBook::joinedOn($u),
             // Today is shown whatever month is being viewed.
             'today' => AttendanceBook::days($u, today(), today())->first(),
@@ -110,7 +106,6 @@ class AttendanceController extends Controller
             'people' => $people,
             'pending' => Leave::where('status', Leave::PENDING)->with('user:id,name')->orderBy('from_date')->get(),
             'recent' => Leave::where('status', '!=', Leave::PENDING)->with('user:id,name')->latest('from_date')->limit(15)->get(),
-            'holidays' => Holiday::orderByDesc('day')->limit(30)->get(),
             'todayLogs' => AttendanceLog::where('day', today()->toDateString())->get()->keyBy('user_id'),
         ]);
     }
@@ -135,21 +130,6 @@ class AttendanceController extends Controller
         Leave::create($data + ['status' => Leave::APPROVED, 'decided_by_id' => $request->user()->id, 'decided_at' => now(), 'created_by_id' => $request->user()->id]);
 
         return back()->with('status', 'Leave added.');
-    }
-
-    public function holiday(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['day' => ['required', 'date'], 'name' => ['required', 'string', 'max:100']]);
-        Holiday::updateOrCreate(['day' => $data['day']], ['name' => $data['name']]);
-
-        return back()->with('status', 'Holiday saved.');
-    }
-
-    public function removeHoliday(Holiday $holiday): RedirectResponse
-    {
-        $holiday->delete();
-
-        return back()->with('status', 'Holiday removed.');
     }
 
     /** An admin marking someone present on a day they forgot (or correcting). */

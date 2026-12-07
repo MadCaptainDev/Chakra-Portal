@@ -72,7 +72,7 @@ class AttendanceAndMeetingsTest extends TestCase
         $this->assertSame(Leave::PENDING, $leave->status);
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $this->actingAs($admin)->get(route('attendance.team'))->assertOk()->assertSee('Waiting for approval')->assertSee('Family function');
+        $this->actingAs($admin)->get(route('attendance.team'))->assertOk()->assertSee('asked for casual leave')->assertSee('Family function');
         $this->actingAs($admin)->get(route('attendance.team', ['month' => '2026-11']))->assertOk()->assertSee('November 2026');
         $this->actingAs($admin)->get(route('attendance.team', ['month' => '2027-01']))->assertOk();
         $this->actingAs($admin)->get(route('attendance.index', ['user' => $nitis->id, 'month' => '2026-11']))->assertOk();
@@ -173,5 +173,32 @@ class AttendanceAndMeetingsTest extends TestCase
 
         Notification::assertSentTo($aron, MeetingNotice::class);
         $this->actingAs($aron)->get(route('calendar.index'))->assertSee('SVA Gold – festive plan');
+    }
+
+    public function test_holidays_have_their_own_page_and_count_as_off(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $nitis = $this->employee('Nitis');
+
+        $this->actingAs($admin)->post(route('holidays.store'), ['day' => '2026-12-25', 'name' => 'Christmas'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('holidays.index', ['year' => 2026]))->assertOk()->assertSee('Christmas');
+        $this->actingAs($admin)->get(route('attendance.team'))->assertOk()->assertDontSee('Comp off');
+        $this->actingAs($nitis)->get(route('holidays.index'))->assertForbidden();
+
+        $this->assertSame('holiday', AttendanceBook::days($nitis, Carbon::parse('2026-12-25'), Carbon::parse('2026-12-25'))->first()['status']);
+    }
+
+    public function test_joining_date_lives_on_the_user_and_the_salary_record_follows(): void
+    {
+        $murali = $this->employee('Murali', '2026-11-01');
+        $salary = \App\Models\Expense::create(['user_id' => $murali->id, 'name' => 'Murali', 'type' => \App\Models\Expense::TYPE_SALARY, 'amount' => 1000, 'joined_on' => '2026-11-01']);
+
+        $murali->joined_on = '2026-12-01';
+        $murali->save();
+        $this->assertSame('2026-12-01', $salary->fresh()->joined_on->toDateString());
+
+        $salary->fresh()->update(['joined_on' => '2026-12-02']);
+        $this->assertSame('2026-12-02', $murali->fresh()->joined_on->toDateString());
+        $this->assertSame('not_joined', AttendanceBook::days($murali->fresh(), Carbon::parse('2026-12-01'), Carbon::parse('2026-12-01'))->first()['status']);
     }
 }

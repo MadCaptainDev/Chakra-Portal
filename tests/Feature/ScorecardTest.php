@@ -117,9 +117,11 @@ class ScorecardTest extends TestCase
 
         $this->actingAs($me)->get(route('profile.edit'))->assertOk()->assertSee('My scorecard')->assertSee('Attendance');
         $this->actingAs($me)->get(route('my.dashboard'))->assertOk()->assertSee('My scorecard');
-        $this->actingAs($me)->get(route('team-scores.index'))->assertForbidden();
+        $this->actingAs($me)->get(route('users.show', $me))->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]))
-            ->get(route('team-scores.index'))->assertOk()->assertSee('Gokul')->assertSee('November 2026');
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->actingAs($admin)->get(route('users.index'))->assertOk()->assertSee('Gokul')->assertSee(route('users.show', $me));
+        $this->actingAs($admin)->get(route('users.show', $me))->assertOk()
+            ->assertSee('Employee details')->assertSee('November 2026')->assertSee('Attendance by month')->assertDontSee('Comp off');
     }
 }

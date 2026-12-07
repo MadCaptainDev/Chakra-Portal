@@ -24,7 +24,12 @@ class UserController extends Controller
             // screen, where the context for it is, and listing them here would
             // put people who do not work at the studio in a screen about who
             // does -- with a manager picker and a permission matrix beside them.
-            'users' => User::staff()->with('employeeRecord')->orderBy('role')->orderBy('name')->get(),
+            'users' => $users = User::staff()->with('employeeRecord')->orderBy('role')->orderBy('name')->get(),
+            // This month's P / A / L and last month's light, for the people whose attendance is kept.
+            'rows' => \App\Support\AttendanceBook::people()->mapWithKeys(fn (User $u) => [$u->id => [
+                'month' => \App\Support\AttendanceBook::summary(\App\Support\AttendanceBook::days($u, today()->startOfMonth(), today())),
+                'card' => \App\Support\Scorecard::for($u, \App\Support\Scorecard::lastMonth()),
+            ]]),
         ]);
     }
 
@@ -96,7 +101,16 @@ class UserController extends Controller
             ->all();
     }
 
-    public function edit(User $user): View
+    /** Employee details: the whole picture of one person. */
+    public function show(User $user): View
+    {
+        abort_if($user->isClient(), 404);
+        $user->loadMissing('employeeRecord', 'managers');
+
+        return view('users.show', ['user' => $user, 's' => \App\Support\EmployeeSummary::for($user)]);
+    }
+
+        public function edit(User $user): View
     {
         $user->loadMissing('employeeRecord', 'permissions', 'managers');
 
@@ -124,6 +138,7 @@ class UserController extends Controller
             'bio' => ['nullable', 'string', 'max:1000'],
             'avatar' => ['nullable', 'image', 'max:2048'],
             'remove_avatar' => ['sometimes', 'boolean'],
+            'joined_on' => ['nullable', 'date'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             // Rule::notIn stops the obvious cycle. Longer chains are possible
             // and harmless -- nothing here walks the tree.
@@ -144,8 +159,9 @@ class UserController extends Controller
             }
         }
 
-        $user->fill(collect($validated)->except(['avatar', 'remove_avatar', 'role', 'permissions', 'manager_ids'])->all());
+        $user->fill(collect($validated)->except(['avatar', 'remove_avatar', 'role', 'permissions', 'manager_ids', 'joined_on'])->all());
         $user->role = $validated['role'];
+        $user->joined_on = $validated['joined_on'] ?? null;
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;

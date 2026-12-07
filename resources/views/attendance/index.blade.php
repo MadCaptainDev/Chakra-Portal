@@ -2,7 +2,7 @@
 <x-app-layout title="Attendance">
     <x-slot name="header">
         <x-page-header :title="$viewingOther ? $user->name.' · Attendance' : 'My attendance'" eyebrow="Team"
-                       subtitle="A day with a timesheet entry is a present day. Sunday is the weekly off; working a Sunday or holiday earns a comp off." />
+                       subtitle="A day with a timesheet entry, or an I'm in tap, is a present day. Sundays and holidays are off." />
     </x-slot>
 
     <div class="space-y-6">
@@ -42,22 +42,22 @@
             </div>
         @endunless
 
-        {{-- Summary --}}
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            @foreach ([['Present', $summary['present'], 'text-emerald-200'], ['Absent', $summary['absent'], 'text-red-200'], ['Leave', $summary['leave'], 'text-violet-200'], ['Comp off taken', $summary['comp_off'], 'text-teal-200'], ['Comp off balance', $compOff['balance'], 'text-sky-200']] as [$l, $v, $c])
+        {{-- Summary: P / A / L --}}
+        <div class="grid grid-cols-3 gap-3">
+            @foreach ([['Present', $summary['present'], 'text-emerald-200'], ['Absent', $summary['absent'], 'text-red-200'], ['Leave', $summary['leave'], 'text-violet-200']] as [$l, $v, $c])
                 <div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-brand-100/60">{{ $l }}</p>
-                    <p class="mt-1 text-3xl font-bold tabular-nums {{ $c }}">{{ rtrim(rtrim(number_format($v, 1), '0'), '.') }}</p>
+                    <p class="mt-1 text-4xl font-extrabold tabular-nums {{ $c }}">{{ rtrim(rtrim(number_format($v, 1), '0'), '.') }}</p>
+                    <p class="text-xs text-brand-100/50">{{ $month->format('F') }}</p>
                 </div>
             @endforeach
         </div>
-        <p class="-mt-3 text-xs text-brand-100/50">Comp off: {{ $compOff['earned'] }} earned (Sundays/holidays worked) − {{ rtrim(rtrim(number_format($compOff['used'], 1), '0'), '.') }} taken.</p>
 
         {{-- Month --}}
         <div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10 sm:p-6">
             <div class="mb-4 flex items-center justify-between">
                 <a href="{{ route('attendance.index', array_filter(['month' => $month->copy()->subMonth()->format('Y-m'), 'user' => $viewingOther ? $user->id : null])) }}" class="rounded-full bg-white/[0.06] px-3 py-1 text-xs font-semibold text-brand-100/80 hover:bg-white/10">←</a>
-                <h3 class="font-semibold text-white">{{ $month->format('F Y') }}</h3>
+                <h3 class="text-xl font-bold text-white">{{ $month->format('F Y') }}</h3>
                 <a href="{{ route('attendance.index', array_filter(['month' => $month->copy()->addMonth()->format('Y-m'), 'user' => $viewingOther ? $user->id : null])) }}" class="rounded-full bg-white/[0.06] px-3 py-1 text-xs font-semibold text-brand-100/80 hover:bg-white/10">→</a>
             </div>
             @include('attendance._month')
@@ -72,7 +72,7 @@
                     <div class="grid grid-cols-2 gap-3">
                         <label class="col-span-2 text-xs text-brand-100/70">Type
                             <select name="kind" x-model="kind" class="mt-1 block w-full rounded-md border-white/15 bg-white/5 text-sm text-white">
-                                @foreach (Leave::KINDS as $k => $v)<option value="{{ $k }}">{{ $v }}{{ $k === 'comp_off' ? ' ('.$compOff['balance'].' left)' : '' }}</option>@endforeach
+                                @foreach (\Illuminate\Support\Arr::except(Leave::KINDS, ['comp_off']) as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach
                             </select>
                         </label>
                         <label class="text-xs text-brand-100/70">From

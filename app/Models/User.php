@@ -84,10 +84,23 @@ class User extends Authenticatable
      *
      * @return array<string, string>
      */
+    protected static function booted(): void
+    {
+        static::saved(function (User $user) {
+            if ($user->wasChanged('joined_on')) {
+                Expense::query()->where('user_id', $user->id)->where('type', Expense::TYPE_SALARY)
+                    ->update(['joined_on' => $user->joined_on?->toDateString()]);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            // One joining date per person, here. The salary record shows the
+            // same value and is kept in step (booted() below, Expense::booted()).
+            'joined_on' => 'date',
             'nav_favourites' => 'array',
             'password' => 'hashed',
             // Not in $fillable -- set only via DashboardLayoutController,

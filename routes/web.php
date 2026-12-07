@@ -1230,15 +1230,14 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('website/team/{member}/toggle', [\App\Http\Controllers\WebsiteController::class, 'toggleMember'])->name('website.team.toggle');
     Route::post('website/team/{member}/move', [\App\Http\Controllers\WebsiteController::class, 'moveMember'])->name('website.team.move');
     Route::delete('website/team/{member}', [\App\Http\Controllers\WebsiteController::class, 'destroyMember'])->name('website.team.destroy');
-    // Attendance for the whole team: approvals, holidays, marking present.
+    // Attendance for the whole team: approvals and marking present; holidays have their own page.
     Route::get('attendance/team', [\App\Http\Controllers\AttendanceController::class, 'team'])->name('attendance.team');
     Route::post('attendance/leave/{leave}/decide', [\App\Http\Controllers\AttendanceController::class, 'decide'])->name('attendance.leave.decide');
     Route::post('attendance/team/leave', [\App\Http\Controllers\AttendanceController::class, 'addLeave'])->name('attendance.leave.add');
-    Route::post('attendance/holidays', [\App\Http\Controllers\AttendanceController::class, 'holiday'])->name('attendance.holiday');
-    Route::delete('attendance/holidays/{holiday}', [\App\Http\Controllers\AttendanceController::class, 'removeHoliday'])->name('attendance.holiday.remove');
+    Route::get('holidays', [\App\Http\Controllers\HolidayController::class, 'index'])->name('holidays.index');
+    Route::post('holidays', [\App\Http\Controllers\HolidayController::class, 'store'])->name('holidays.store');
+    Route::delete('holidays/{holiday}', [\App\Http\Controllers\HolidayController::class, 'destroy'])->name('holidays.destroy');
     Route::post('attendance/team/{user}/mark', [\App\Http\Controllers\AttendanceController::class, 'mark'])->name('attendance.mark');
-    // Every employee's traffic light (Scorecard), month by month.
-    Route::get('team-scores', [\App\Http\Controllers\TeamScoresController::class, 'index'])->name('team-scores.index');
     // Money, on one screen: in, out, overdue, to come in, to pay. Admin only.
     Route::get('money', [\App\Http\Controllers\MoneyOverviewController::class, 'index'])->name('money.index');
     // Storage devices: drives, SSDs, cards, NAS -- health, free space, footage (StorageController).
@@ -1826,7 +1825,7 @@ Route::middleware(['auth', 'admin', 'recurring.catchup', 'recognitions.catchup',
      */
     Route::get('workload', [WorkloadController::class, 'index'])->name('workload.index');
 
-    Route::resource('users', UserController::class)->except(['show']);
+    Route::resource('users', UserController::class);
     Route::put('users/{user}/password', [UserController::class, 'updatePassword'])->name('users.password');
 });
 

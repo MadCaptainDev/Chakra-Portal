@@ -11,6 +11,16 @@ use Illuminate\Support\Collection;
 
 class Expense extends Model
 {
+    protected static function booted(): void
+    {
+        // The joining date lives on the user; a salary form edit writes it back there.
+        static::saved(function (Expense $e) {
+            if ($e->type === self::TYPE_SALARY && $e->user_id && $e->wasChanged('joined_on')) {
+                User::query()->whereKey($e->user_id)->update(['joined_on' => $e->joined_on?->toDateString()]);
+            }
+        });
+    }
+
     use HasFactory;
 
     public const TYPE_EMI = 'emi';

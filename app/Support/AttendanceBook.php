@@ -49,7 +49,14 @@ class AttendanceBook
         return $first ? Carbon::parse($first)->startOfDay() : null;
     }
 
-    public static function joinedOn(User $user): ?Carbon
+    /** One letter per day for the month grids. */
+    public const LETTER = [
+        'present' => 'P', 'sunday_worked' => 'P', 'holiday_worked' => 'P',
+        'absent' => 'A', 'leave' => 'L', 'half_leave' => '½', 'comp_off' => 'C',
+        'holiday' => 'H', 'weekly_off' => '', 'today' => '', 'upcoming' => '', 'not_joined' => '', 'no_record' => '',
+    ];
+
+        public static function joinedOn(User $user): ?Carbon
     {
         if ($user->joined_on) {
             return Carbon::parse($user->joined_on)->startOfDay();
@@ -138,7 +145,7 @@ class AttendanceBook
         return [
             'present' => ($c['present'] ?? 0) + ($c['sunday_worked'] ?? 0) + ($c['holiday_worked'] ?? 0),
             'absent' => $c['absent'] ?? 0,
-            'leave' => ($c['leave'] ?? 0) + 0.5 * ($c['half_leave'] ?? 0),
+            'leave' => ($c['leave'] ?? 0) + ($c['comp_off'] ?? 0) + 0.5 * ($c['half_leave'] ?? 0),
             'comp_off' => $c['comp_off'] ?? 0,
             'extra' => ($c['sunday_worked'] ?? 0) + ($c['holiday_worked'] ?? 0),
             'working' => $days->whereIn('status', ['present', 'absent', 'leave', 'comp_off', 'half_leave', 'today'])->count(),
