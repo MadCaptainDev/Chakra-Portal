@@ -594,6 +594,7 @@ class VideoReviewController extends Controller
             $card->review(Todo::REVIEW_APPROVED, $user, 'Approved v'.$video->version.' by '.$names.($note ? ': '.$note : ''));
 
             $at = $this->makeReady($card->fresh(), $user);
+            $this->plannerReady($card->fresh(), $user);
             $this->tell(collect([$card->user])->filter(), $video, 'Approved: '.$card->title, 'Approved by '.$names.'. '.($at
                 ? 'It is Video ready now, to go out '.$at->format('D j M, g:i A').' (change the time in My Editing if that is wrong).'
                 : 'You can make it Video ready with its publishing time now.'));
@@ -634,20 +635,31 @@ class VideoReviewController extends Controller
         $card->forceFill(['ready_at' => now(), 'publish_at' => $at, 'publish_reminded_at' => null, 'scheduled_at' => null, 'scheduled_by_id' => null])->save();
         TodoUpdate::record($card, $by, TodoUpdate::READY, ['note' => 'Publish '.$at->format('D j M, g:i A').' (on approval)']);
 
-        if ($item = $card->contentItem) {
-            defer(function () use ($item, $by) {
-                if ($item->status === 'Video Ready' || $item->notion_missing_since) {
-                    return;
-                }
-                try {
-                    app(\App\Services\Planner\PlannerPropertyWrite::class)->update($item, ['status' => 'Video Ready'], [], $by);
-                } catch (Throwable $e) {
-                    Log::warning('Approved video: the planner row could not be set to Video Ready.', ['content_item_id' => $item->id, 'error' => $e->getMessage()]);
-                }
-            });
-        }
-
         return $at;
+    }
+
+    /**
+     * Approved = Video Ready in the Chakra Planner, always -- even when the
+     * card itself cannot be made ready yet. Never moves an item backwards: one
+     * already Ready, Scheduled, Published, Delivered or Cancelled is left alone.
+     */
+    private function plannerReady(Todo $card, User $by): void
+    {
+        $item = $card->parent_id ? null : $card->contentItem;
+        if (! $item || $item->notion_missing_since) {
+            return;
+        }
+        defer(function () use ($item, $by) {
+            $item->refresh();
+            if (in_array($item->status, ['Video Ready', 'Scheduled', 'Published', 'Delivered', 'Canceled', 'Cancelled'], true)) {
+                return;
+            }
+            try {
+                app(\App\Services\Planner\PlannerPropertyWrite::class)->update($item, ['status' => 'Video Ready'], [], $by);
+            } catch (Throwable $e) {
+                Log::warning('Approved video: the planner row could not be set to Video Ready.', ['content_item_id' => $item->id, 'error' => $e->getMessage()]);
+            }
+        });
     }
 
     /** An approver on the list, or an admin, may approve for everyone. */

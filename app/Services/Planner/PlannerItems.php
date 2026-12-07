@@ -27,6 +27,23 @@ class PlannerItems
         'video.shortItem:id,title,published_date,notion_url',
     ];
 
+    /**
+     * Whether this Instagram item also went out on YouTube: paired as its
+     * Short, or a YouTube planner row with the same title for the same client.
+     */
+    public static function onYoutube(ContentItem $i): bool
+    {
+        if ($i->relationLoaded('video') && $i->video?->short_content_item_id) {
+            return true;
+        }
+        $titles = once(fn () => ContentItem::query()->where('source', ContentItem::SOURCE_YOUTUBE)->whereNull('notion_missing_since')
+            ->get(['title', 'venture'])
+            ->mapWithKeys(fn ($y) => [\App\Support\CompletedVideos::norm($y->title).'|'.mb_strtolower((string) $y->venture) => true]));
+
+        return $i->source !== ContentItem::SOURCE_YOUTUBE
+            && $titles->has(\App\Support\CompletedVideos::norm($i->title).'|'.mb_strtolower((string) $i->venture));
+    }
+
     /** @return array<string, mixed> */
     public static function row(ContentItem $i): array
     {
@@ -67,6 +84,7 @@ class PlannerItems
                 'date' => $i->video->shortItem->published_date?->toDateString(),
                 'notion_url' => $i->video->shortItem->notion_url,
             ] : null,
+            'on_youtube' => self::onYoutube($i),
             'notion_url' => $i->notion_url,
             'missing_from_notion' => $i->notion_missing_since !== null,
             'last_change' => $i->lastChange ? self::change($i->lastChange) : null,

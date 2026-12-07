@@ -1,5 +1,5 @@
 {{--
-    Chakra Planner, web version: the Reel, Post, Story and YouTube planners
+    Chakra Planner, web version: the Reel, Post and Story planners (YouTube shows as a flag)
     from Notion as a calendar, a board and a table, edited in place. Every
     change is written to Notion first. Drawn by resources/js/planner-web.js.
 --}}
@@ -125,7 +125,7 @@
                                         class="rounded-lg bg-[#1a3a4b] p-2.5 text-left shadow-sm ring-1 ring-white/[0.06] transition hover:-translate-y-px hover:ring-brand-400/40"
                                         :class="[dragId === i.id ? 'opacity-40' : '', peek && peek.id === i.id ? 'ring-brand-400/70' : '']">
                                     <span class="flex items-start gap-1.5">
-                                        <span class="flex-1 text-[12.5px] font-medium leading-snug text-white"><span x-text="i.title || 'Untitled'"></span><span x-show="i.has_script" class="ml-1 text-[10px]" title="Has a script">📝</span></span>
+                                        <span class="flex-1 text-[12.5px] font-medium leading-snug text-white"><span x-text="i.title || 'Untitled'"></span><span x-show="i.has_script" class="ml-1 text-[10px]" title="Has a script">📝</span><span x-show="i.on_youtube" x-cloak class="ml-1 rounded bg-red-600 px-1 text-[9px] font-bold leading-[14px] text-white align-middle" title="Also on YouTube">YT</span></span>
                                         <span x-show="isSaving(i.id)" class="mt-1 h-2 w-2 shrink-0 animate-pulse rounded-full bg-brand-300" title="Saving to Notion"></span>
                                     </span>
                                     <span class="mt-1.5 flex flex-wrap gap-1 text-[10.5px]">
@@ -153,7 +153,7 @@
                         <template x-for="i in tableRows" :key="i.id">
                             <tr class="cursor-pointer border-t border-white/[0.05] transition hover:bg-white/[0.04]" :class="peek && peek.id === i.id ? 'bg-white/[0.05]' : ''" @click="show(i)">
                                 <td class="px-4 py-2 text-white">
-                                    <span x-text="i.title || 'Untitled'"></span><span x-show="i.has_script" class="ml-1 text-[11px]" title="Has a script">📝</span>
+                                    <span x-text="i.title || 'Untitled'"></span><span x-show="i.has_script" class="ml-1 text-[11px]" title="Has a script">📝</span><span x-show="i.on_youtube" x-cloak class="ml-1 rounded bg-red-600 px-1 text-[9px] font-bold leading-[14px] text-white align-middle" title="Also on YouTube">YT</span>
                                     <span x-show="isSaving(i.id)" class="ml-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-brand-300" title="Saving to Notion"></span>
                                 </td>
                                 <td class="px-3 py-2 text-brand-100/70" x-text="label(i.source)"></td>
@@ -210,7 +210,7 @@
                                             :title="label(i.source) + ' · ' + i.status + ' · ' + (i.client || '')">
                                         <span class="h-2 w-2 shrink-0 rounded-full" :class="isSaving(i.id) ? 'animate-pulse' : ''" :style="`background:${color(i)}`"></span>
                                         <span class="truncate" x-text="i.title || 'Untitled'"></span>
-                                        <span x-show="i.has_script" class="ml-auto shrink-0 text-[10px] opacity-70" title="Has a script">📝</span>
+                                        <span x-show="i.on_youtube" x-cloak class="ml-auto shrink-0 rounded bg-red-600 px-1 text-[9px] font-bold leading-[14px] text-white align-middle" title="Also on YouTube">YT</span><span x-show="i.has_script" class="ml-1 shrink-0 text-[10px] opacity-70" title="Has a script">📝</span>
                                     </button>
                                 </template>
                                 <button type="button" x-show="d.items.length > 6" @click="expanded = expanded === d.key ? null : d.key"

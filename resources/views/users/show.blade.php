@@ -19,6 +19,13 @@
         'today' => ['•', 'Today', 'bg-white/15 text-white'],
     ];
     $panels = ['this' => $s['months']['this'], 'last' => $s['months']['last']];
+    // Posted, Delivered, Ready (editing done, not posted yet).
+    $state = [
+        'posted' => ['Posted', 'bg-brand-400', 'bg-brand-400/15 text-brand-200 ring-brand-400/25'],
+        'delivered' => ['Delivered', 'bg-teal-300', 'bg-teal-300/15 text-teal-200 ring-teal-300/25'],
+        'ready' => ['Ready, not posted', 'bg-amber-300', 'bg-amber-300/15 text-amber-200 ring-amber-300/25'],
+    ];
+    $open = fn ($v) => $v->item_id ? route('planner.index', ['item' => $v->item_id]) : null;
 @endphp
 <x-app-layout :title="$user->name">
     <x-slot name="header">
@@ -60,7 +67,7 @@
                 <div class="text-right">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-brand-100/50">Attendance</p>
                     <p class="mt-1 text-4xl font-extrabold tabular-nums text-white">{{ $s['rate'] !== null ? $s['rate'].'%' : '—' }}</p>
-                    <p class="text-xs text-brand-100/50">{{ number_format($s['videosTotal']) }} videos finished</p>
+                    <p class="text-xs text-brand-100/50">{{ number_format($s['videosTotal']) }} videos · {{ number_format($s['picturesTotal']) }} pictures</p>
                 </div>
             </div>
         </div>
@@ -69,7 +76,7 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 class="text-xl font-bold text-white">Month in detail</h2>
-                <p class="text-sm text-brand-100/60">Only finished videos count: published or delivered to the client, from the Notion planners and the portal's editing board. Videos still being edited or in review are left out.</p>
+                <p class="text-sm text-brand-100/60">From the Chakra Planner. A video counts on the day its editing was completed (ready, posted or delivered); half-done work is not counted. Videos are the main count; pictures are counted separately and stories are not counted. Each piece belongs to one editor, whoever spent the most hours on it; others who worked on it show as helped.</p>
             </div>
             <x-tab-nav :tabs="[
                 'this' => ['label' => $panels['this']['month']->format('F').' (so far)', 'count' => $panels['this']['videos']],
@@ -81,24 +88,30 @@
             <div x-show="tab === '{{ $key }}'" @if ($key !== 'this') x-cloak @endif class="space-y-5" data-month-panel="{{ $key }}">
 
                 {{-- Headline numbers for the month --}}
-                <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                    <x-stat-card label="Videos finished" :value="$m['videos']" accent="brand">{{ $m['posted'] }} posted · {{ $m['delivered'] }} delivered{{ $m['shared'] ? ' · '.$m['shared'].' shared' : '' }}</x-stat-card>
-                    <x-stat-card label="Per day worked" :value="$m['perDay'] ?? '—'" accent="brand">
+                <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div class="col-span-2 rounded-xl bg-brand-400/10 p-4 ring-1 ring-brand-400/30 sm:p-5 lg:col-span-1">
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-brand-200">Videos completed</p>
+                        <p class="mt-1 text-5xl font-extrabold tabular-nums text-white">{{ $m['videos'] }}</p>
+                        <p class="mt-1 text-xs text-brand-100/70">{{ $m['posted'] }} posted · {{ $m['delivered'] }} delivered · {{ $m['ready'] }} ready{{ $m['helped'] ? ' · helped on '.$m['helped'] : '' }}</p>
+                    </div>
+                    <x-stat-card label="Pictures" :value="$m['pictures']" accent="amber">counted separately</x-stat-card>
+                    <x-stat-card label="Videos per day worked" :value="$m['perDay'] ?? '—'" accent="brand">
                         @if ($m['best'])Best: {{ $m['best']['videos']->count() }} on {{ $m['best']['date']->format('D j M') }}@else No videos yet @endif
                     </x-stat-card>
+                    <x-stat-card label="Hours logged" :value="number_format($m['hours'])" accent="gray">from timesheets</x-stat-card>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
                     <x-stat-card label="Present" :value="$fmt($m['present'])" accent="green">days</x-stat-card>
                     <x-stat-card label="Absent" :value="$fmt($m['absent'])" accent="red">days</x-stat-card>
                     <x-stat-card label="Leave" :value="$fmt($m['leave'])" accent="amber">days</x-stat-card>
-                    <x-stat-card label="Hours logged" :value="number_format($m['hours'])" accent="gray">from timesheets</x-stat-card>
                 </div>
 
                 {{-- Day by day chart --}}
                 <div class="rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10 sm:p-6">
                     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-                        <h3 class="text-lg font-bold text-white">Finished videos, day by day · {{ $m['month']->format('F Y') }}</h3>
+                        <h3 class="text-lg font-bold text-white">Videos completed, day by day · {{ $m['month']->format('F Y') }}</h3>
                         <div class="flex flex-wrap gap-4 text-xs text-brand-100/70">
-                            <span class="flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm bg-brand-400"></i>Posted</span>
-                            <span class="flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm bg-teal-300"></i>Delivered</span>
+                            @foreach ($state as [$label, $bar])<span class="flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm {{ $bar }}"></i>{{ $label }}</span>@endforeach
                             <span class="flex items-center gap-1.5"><i class="flex h-4 w-4 items-center justify-center rounded bg-emerald-500 text-[9px] font-bold text-white">P</i>Present</span>
                             <span class="flex items-center gap-1.5"><i class="flex h-4 w-4 items-center justify-center rounded bg-red-500 text-[9px] font-bold text-white">A</i>Absent</span>
                             <span class="flex items-center gap-1.5"><i class="flex h-4 w-4 items-center justify-center rounded bg-violet-500 text-[9px] font-bold text-white">L</i>Leave</span>
@@ -109,7 +122,6 @@
                             @foreach ($m['days'] as $d)
                                 @php
                                     $n = $d['videos']->count();
-                                    $del = $d['videos']->where('kind', Todo::KIND_DELIVERED)->count();
                                     $unit = 170 / $m['peak'];
                                     $c = $chip[$d['status']] ?? null;
                                     $tip = $d['date']->format('D j M').': '.$n.' '.\Illuminate\Support\Str::plural('video', $n).($c ? ' · '.$c[1] : '');
@@ -118,8 +130,10 @@
                                     <div class="flex h-[196px] w-full flex-col items-center justify-end">
                                         @if ($n)<span class="mb-1 text-xs font-bold tabular-nums text-white">{{ $n }}</span>@endif
                                         <div class="flex w-full max-w-[26px] flex-col overflow-hidden rounded-t-md">
-                                            @if ($del)<div class="bg-teal-300" style="height: {{ $del * $unit }}px"></div>@endif
-                                            @if ($n - $del)<div class="bg-brand-400" style="height: {{ ($n - $del) * $unit }}px"></div>@endif
+                                            @foreach (['ready', 'delivered', 'posted'] as $st)
+                                                @php $k = $d['videos']->where('state', $st)->count(); @endphp
+                                                @if ($k)<div class="{{ $state[$st][1] }}" style="height: {{ $k * $unit }}px"></div>@endif
+                                            @endforeach
                                         </div>
                                         @unless ($n)<div class="h-[3px] w-full max-w-[26px] rounded bg-white/10"></div>@endunless
                                     </div>
@@ -143,14 +157,15 @@
                                         <th class="px-3 py-2.5 font-semibold">Attendance</th>
                                         <th class="px-3 py-2.5 text-right font-semibold">Hours</th>
                                         <th class="px-3 py-2.5 text-right font-semibold">Videos</th>
-                                        <th class="px-5 py-2.5 font-semibold">What was finished</th>
+                                        <th class="px-3 py-2.5 text-right font-semibold">Pictures</th>
+                                        <th class="px-5 py-2.5 font-semibold">Completed</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-white/5">
                                     @php
                                         $rows = $m['days']->filter(fn ($d) => $d['date']->lte(today())
                                             && ! in_array($d['status'], ['not_joined', 'no_record'], true)
-                                            && (! in_array($d['status'], ['weekly_off', 'holiday'], true) || $d['videos']->isNotEmpty()))->reverse();
+                                            && (! in_array($d['status'], ['weekly_off', 'holiday'], true) || $d['videos']->isNotEmpty() || $d['pictures']->isNotEmpty() || $d['helped']->isNotEmpty()))->reverse();
                                     @endphp
                                     @forelse ($rows as $d)
                                         @php $c = $chip[$d['status']] ?? null; $n = $d['videos']->count(); @endphp
@@ -169,21 +184,38 @@
                                             <td class="px-3 py-3 text-right">
                                                 <span class="text-lg font-bold tabular-nums {{ $n ? 'text-white' : 'text-brand-100/30' }}">{{ $n }}</span>
                                             </td>
+                                            <td class="px-3 py-3 text-right">
+                                                <span class="text-base font-semibold tabular-nums {{ $d['pictures']->count() ? 'text-amber-200' : 'text-brand-100/30' }}">{{ $d['pictures']->count() }}</span>
+                                            </td>
                                             <td class="px-5 py-3">
                                                 <div class="flex flex-wrap gap-1.5">
                                                     @foreach ($d['videos'] as $v)
-                                                        @php $tag = $v->kind === Todo::KIND_DELIVERED ? 'bg-teal-300/15 text-teal-200 ring-teal-300/20' : 'bg-brand-400/15 text-brand-200 ring-brand-400/20'; @endphp
-                                                        <{{ $v->url ? 'a' : 'span' }} @if ($v->url) href="{{ $v->url }}" target="_blank" rel="noopener" @endif
-                                                           class="inline-flex max-w-[18rem] items-center gap-1 truncate rounded-md px-2 py-0.5 text-xs ring-1 {{ $tag }} {{ $v->url ? 'hover:brightness-125' : '' }}" title="{{ $v->client ? $v->client.' · ' : '' }}{{ $v->title }}{{ $v->shared ? ' (shared with another editor)' : '' }}">
+                                                        <{{ $open($v) ? 'a' : 'span' }} @if ($open($v)) href="{{ $open($v) }}" @endif
+                                                           class="inline-flex max-w-[18rem] items-center gap-1 rounded-md px-2 py-0.5 text-xs ring-1 {{ $state[$v->state][2] }} {{ $open($v) ? 'hover:brightness-125' : '' }}"
+                                                           title="{{ $v->client ? $v->client.' · ' : '' }}{{ $v->title }} · {{ $state[$v->state][0] }}{{ $v->helper_names ? ' · helped by '.implode(', ', $v->helper_names) : '' }}">
                                                             <span class="truncate">{{ $v->title }}</span>
-                                                            @if ($v->shared)<span class="shrink-0 rounded bg-white/10 px-1 text-[10px] text-brand-100/70">shared</span>@endif
-                                                        </{{ $v->url ? 'a' : 'span' }}>
+                                                            @if ($v->helper_names)<span class="shrink-0 rounded bg-white/10 px-1 text-[10px] text-brand-100/70">+{{ count($v->helper_names) }}</span>@endif
+                                                        </{{ $open($v) ? 'a' : 'span' }}>
+                                                    @endforeach
+                                                    @foreach ($d['pictures'] as $v)
+                                                        <{{ $open($v) ? 'a' : 'span' }} @if ($open($v)) href="{{ $open($v) }}" @endif
+                                                           class="inline-flex max-w-[18rem] items-center gap-1 rounded-md bg-amber-300/10 px-2 py-0.5 text-xs text-amber-100 ring-1 ring-amber-300/25 hover:brightness-125"
+                                                           title="Picture · {{ $v->client ? $v->client.' · ' : '' }}{{ $v->title }}">
+                                                            <span class="shrink-0 text-[10px] uppercase tracking-wide text-amber-200/70">Pic</span><span class="truncate">{{ $v->title }}</span>
+                                                        </{{ $open($v) ? 'a' : 'span' }}>
+                                                    @endforeach
+                                                    @foreach ($d['helped'] as $v)
+                                                        <{{ $open($v) ? 'a' : 'span' }} @if ($open($v)) href="{{ $open($v) }}" @endif
+                                                           class="inline-flex max-w-[18rem] items-center gap-1 rounded-md border border-dashed border-white/20 px-2 py-0.5 text-xs text-brand-100/60 hover:text-white"
+                                                           title="Helped {{ $v->owner_name ?? 'another editor' }} on: {{ $v->title }} (not counted)">
+                                                            <span class="shrink-0 text-[10px] uppercase tracking-wide text-brand-100/40">Helped</span><span class="truncate">{{ $v->title }}</span>
+                                                        </{{ $open($v) ? 'a' : 'span' }}>
                                                     @endforeach
                                                 </div>
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="5" class="px-5 py-8 text-center text-brand-100/50">Nothing recorded this month yet.</td></tr>
+                                        <tr><td colspan="6" class="px-5 py-8 text-center text-brand-100/50">Nothing recorded this month yet.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
@@ -193,7 +225,7 @@
                     {{-- By client --}}
                     <div class="rounded-2xl bg-white/[0.04] p-5 ring-1 ring-white/10">
                         <h3 class="text-lg font-bold text-white">By client</h3>
-                        <p class="mb-4 text-xs text-brand-100/50">Finished videos in {{ $m['month']->format('F') }}</p>
+                        <p class="mb-4 text-xs text-brand-100/50">Videos completed in {{ $m['month']->format('F') }} (pictures not included)</p>
                         @php $top = max(1, $m['byClient']->max() ?? 1); @endphp
                         <div class="space-y-3">
                             @forelse ($m['byClient'] as $client => $count)
@@ -225,7 +257,8 @@
                             <th class="px-3 py-2.5 text-right font-semibold text-emerald-300/80">P</th>
                             <th class="px-3 py-2.5 text-right font-semibold text-red-300/80">A</th>
                             <th class="px-3 py-2.5 text-right font-semibold text-violet-300/80">L</th>
-                            <th class="px-3 py-2.5 text-right font-semibold">Videos finished</th>
+                            <th class="px-3 py-2.5 text-right font-semibold">Videos</th>
+                            <th class="px-3 py-2.5 text-right font-semibold">Pictures</th>
                             <th class="px-5 py-2.5 text-right font-semibold">Hours</th>
                         </tr>
                     </thead>
@@ -248,6 +281,7 @@
                                 <td class="px-3 py-3 text-right font-semibold tabular-nums text-red-200">{{ $fmt($h['absent']) }}</td>
                                 <td class="px-3 py-3 text-right font-semibold tabular-nums text-violet-200">{{ $fmt($h['leave']) }}</td>
                                 <td class="px-3 py-3 text-right text-base font-bold tabular-nums text-white">{{ $h['videos'] }}</td>
+                                <td class="px-3 py-3 text-right tabular-nums text-amber-200">{{ $h['pictures'] }}</td>
                                 <td class="px-5 py-3 text-right tabular-nums text-brand-100/80">{{ number_format($h['hours']) }}</td>
                             </tr>
                         @endforeach

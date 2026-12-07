@@ -148,8 +148,13 @@ class PlannerSchema
     }
 
     /** @return list<string> */
+    /**
+     * The planners the Planner lists: Instagram only. A YouTube upload is the
+     * same video published again, so the YouTube planner is never listed --
+     * an Instagram item carries an "on YouTube" flag instead (PlannerItems::row).
+     */
     public static function sources(): array
     {
-        return [ContentItem::SOURCE_REEL, ContentItem::SOURCE_POST, ContentItem::SOURCE_STORY, ContentItem::SOURCE_YOUTUBE];
+        return [ContentItem::SOURCE_REEL, ContentItem::SOURCE_POST, ContentItem::SOURCE_STORY];
     }
 }

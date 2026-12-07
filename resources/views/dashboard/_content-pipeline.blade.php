@@ -141,6 +141,7 @@
                     <div class="space-y-2 pt-1 border-t border-white/5">
                         @foreach ($card['types'] as $source => $type)
                             @continue($source === \App\Models\ContentItem::SOURCE_REEL)
+                            @continue($source === \App\Models\ContentItem::SOURCE_YOUTUBE)
                             <div class="flex items-baseline justify-between gap-2">
                                 <span class="text-xs text-brand-100/50">{{ $type['label'] }}</span>
                                 <span class="text-xs tabular-nums text-brand-100/70">
