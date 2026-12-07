@@ -76,7 +76,7 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 class="text-xl font-bold text-white">Month in detail</h2>
-                <p class="text-sm text-brand-100/60">From the Chakra Planner. A video counts on the day its editing was completed (ready, posted or delivered); half-done work is not counted. Videos are the main count; pictures are counted separately and stories are not counted. Each piece belongs to one editor, whoever spent the most hours on it; others who worked on it show as helped.</p>
+                <p class="text-sm text-brand-100/60">From the editing cards on Editor Updates (and the Chakra Planner before the board started). A video counts once it is approved, posted or delivered, on the day the editor marked it done, never on a day they did not work. Half-done or cancelled work is not counted. Videos are the main count; pictures are separate; stories and YouTube are not counted. Each video belongs to one editor, whoever spent the most time on it; others who worked on it show as helped.</p>
             </div>
             <x-tab-nav :tabs="[
                 'this' => ['label' => $panels['this']['month']->format('F').' (so far)', 'count' => $panels['this']['videos']],
