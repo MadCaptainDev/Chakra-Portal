@@ -28,7 +28,7 @@
              one thing on this page the client has to do rather than read, and
              amber because that is already this screen's "needs you" colour.
              Gone the moment it is submitted -- a permanent prompt is wallpaper. --}}
-        @if (! $brief?->isSubmitted())
+        @if ($showBrief && ! $brief?->isSubmitted())
             <a href="{{ route('client.brief') }}"
                class="block rounded-xl bg-gradient-to-br from-amber-400/20 to-white/5 ring-1 ring-amber-400/40 p-5 sm:p-6 hover:from-amber-400/30 transition-colors">
                 <div class="flex items-start justify-between gap-4">
@@ -51,73 +51,91 @@
         @endif
 
         {{-- Outstanding is the one number that asks for an action, so it is the
-             only tile that carries the accent. Settled, it goes quiet. --}}
-        <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5">
-            <a href="{{ route('client.invoices') }}" @class([
-                'block rounded-xl p-5 sm:p-6 ring-1 transition-colors col-span-2 lg:col-span-1',
-                'bg-gradient-to-br from-amber-400/20 to-white/5 ring-amber-400/40 hover:from-amber-400/30' => $outstanding > 0,
-                'bg-white/5 ring-white/10 hover:bg-white/[0.08]' => $outstanding <= 0,
-            ])>
-                <p class="text-3xl sm:text-4xl font-extrabold leading-none tabular-nums tracking-tight">{{ $money($outstanding) }}</p>
-                <p @class(['mt-2.5', $tile, 'text-amber-100' => $outstanding > 0])>Outstanding</p>
-                <p class="mt-1.5 text-xs {{ $outstanding > 0 ? 'text-amber-100/80' : 'text-brand-100/60' }}">
-                    @if ($overdueCount > 0)
-                        {{ $overdueCount }} overdue &middot; {{ $money($overdueAmount) }}
-                    @elseif ($outstanding > 0)
-                        Nothing overdue
+             only tile that carries the accent. Settled, it goes quiet.
+
+             Each tile is a link into a section the studio sets per client, so
+             each only appears when this client has that section -- a figure
+             that 404s on the one screen built to be clicked through is worse
+             than no figure. A client with none of the three skips the strip
+             rather than being shown an empty row of it. --}}
+        @if ($showInvoices || $showWork || $showShoots)
+            <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5">
+                @if ($showInvoices)
+                    <a href="{{ route('client.invoices') }}" @class([
+                        'block rounded-xl p-5 sm:p-6 ring-1 transition-colors col-span-2 lg:col-span-1',
+                        'bg-gradient-to-br from-amber-400/20 to-white/5 ring-amber-400/40 hover:from-amber-400/30' => $outstanding > 0,
+                        'bg-white/5 ring-white/10 hover:bg-white/[0.08]' => $outstanding <= 0,
+                    ])>
+                        <p class="text-3xl sm:text-4xl font-extrabold leading-none tabular-nums tracking-tight">{{ $money($outstanding) }}</p>
+                        <p @class(['mt-2.5', $tile, 'text-amber-100' => $outstanding > 0])>Outstanding</p>
+                        <p class="mt-1.5 text-xs {{ $outstanding > 0 ? 'text-amber-100/80' : 'text-brand-100/60' }}">
+                            @if ($overdueCount > 0)
+                                {{ $overdueCount }} overdue &middot; {{ $money($overdueAmount) }}
+                            @elseif ($outstanding > 0)
+                                Nothing overdue
+                            @else
+                                All settled — thank you
+                            @endif
+                        </p>
+                    </a>
+                @endif
+
+                @if ($showWork)
+                    <a href="{{ route('client.work') }}"
+                       class="block rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6 hover:bg-white/[0.08] transition-colors">
+                        <p class="text-3xl sm:text-4xl font-extrabold leading-none tabular-nums tracking-tight">{{ $publishedThisMonth }}</p>
+                        <p class="mt-2.5 {{ $tile }}">Published this month</p>
+                        <p class="mt-1.5 text-xs text-brand-100/60">{{ number_format($publishedTotal) }} in total</p>
+                    </a>
+                @endif
+
+                @if ($showShoots)
+                    <a href="{{ route('client.shoots') }}"
+                       class="block rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6 hover:bg-white/[0.08] transition-colors">
+                        @if ($nextShoot)
+                            <p class="text-2xl sm:text-3xl font-extrabold leading-none tracking-tight">{{ $nextShoot->starts_at->format('d M') }}</p>
+                            <p class="mt-2.5 {{ $tile }}">Next shoot</p>
+                            <p class="mt-1.5 text-xs text-brand-100/60 truncate">{{ $nextShoot->title }}</p>
+                        @else
+                            <p class="text-2xl sm:text-3xl font-extrabold leading-none tracking-tight text-brand-100/40">—</p>
+                            <p class="mt-2.5 {{ $tile }}">Next shoot</p>
+                            <p class="mt-1.5 text-xs text-brand-100/60">Nothing scheduled</p>
+                        @endif
+                    </a>
+                @endif
+            </div>
+        @endif
+
+        {{-- Both halves of this row are the client's account, so both go with
+             Invoices rather than one of them lingering on its own. --}}
+        @if ($showInvoices)
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <div class="rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6">
+                    <p class="{{ $tile }}">Invoices</p>
+                    <p class="mt-3 text-2xl font-extrabold tabular-nums">{{ $invoiceCount }}</p>
+                    <p class="mt-1.5 text-xs text-brand-100/60">Issued to you to date</p>
+                    <a href="{{ route('client.invoices') }}"
+                       class="mt-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-widest text-brand-300 hover:text-brand-200">
+                        See all
+                        <x-icon name="chevron-right" class="w-4 h-4" />
+                    </a>
+                </div>
+
+                <div class="rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6">
+                    <p class="{{ $tile }}">Last payment received</p>
+                    @if ($lastPayment)
+                        <p class="mt-3 text-2xl font-extrabold tabular-nums">{{ $money($lastPayment->amount, 2) }}</p>
+                        <p class="mt-1.5 text-xs text-brand-100/60">
+                            {{ $lastPayment->paid_on?->format('j M Y') }}
+                            @if ($lastPayment->method) &middot; {{ $lastPayment->method }} @endif
+                        </p>
                     @else
-                        All settled — thank you
+                        <p class="mt-3 text-2xl font-extrabold tabular-nums text-brand-100/40">—</p>
+                        <p class="mt-1.5 text-xs text-brand-100/60">Nothing recorded yet</p>
                     @endif
-                </p>
-            </a>
-
-            <a href="{{ route('client.work') }}"
-               class="block rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6 hover:bg-white/[0.08] transition-colors">
-                <p class="text-3xl sm:text-4xl font-extrabold leading-none tabular-nums tracking-tight">{{ $publishedThisMonth }}</p>
-                <p class="mt-2.5 {{ $tile }}">Published this month</p>
-                <p class="mt-1.5 text-xs text-brand-100/60">{{ number_format($publishedTotal) }} in total</p>
-            </a>
-
-            <a href="{{ route('client.shoots') }}"
-               class="block rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6 hover:bg-white/[0.08] transition-colors">
-                @if ($nextShoot)
-                    <p class="text-2xl sm:text-3xl font-extrabold leading-none tracking-tight">{{ $nextShoot->starts_at->format('d M') }}</p>
-                    <p class="mt-2.5 {{ $tile }}">Next shoot</p>
-                    <p class="mt-1.5 text-xs text-brand-100/60 truncate">{{ $nextShoot->title }}</p>
-                @else
-                    <p class="text-2xl sm:text-3xl font-extrabold leading-none tracking-tight text-brand-100/40">—</p>
-                    <p class="mt-2.5 {{ $tile }}">Next shoot</p>
-                    <p class="mt-1.5 text-xs text-brand-100/60">Nothing scheduled</p>
-                @endif
-            </a>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-            <div class="rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6">
-                <p class="{{ $tile }}">Invoices</p>
-                <p class="mt-3 text-2xl font-extrabold tabular-nums">{{ $invoiceCount }}</p>
-                <p class="mt-1.5 text-xs text-brand-100/60">Issued to you to date</p>
-                <a href="{{ route('client.invoices') }}"
-                   class="mt-4 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-widest text-brand-300 hover:text-brand-200">
-                    See all
-                    <x-icon name="chevron-right" class="w-4 h-4" />
-                </a>
+                </div>
             </div>
-
-            <div class="rounded-xl bg-white/5 ring-1 ring-white/10 p-5 sm:p-6">
-                <p class="{{ $tile }}">Last payment received</p>
-                @if ($lastPayment)
-                    <p class="mt-3 text-2xl font-extrabold tabular-nums">{{ $money($lastPayment->amount, 2) }}</p>
-                    <p class="mt-1.5 text-xs text-brand-100/60">
-                        {{ $lastPayment->paid_on?->format('j M Y') }}
-                        @if ($lastPayment->method) &middot; {{ $lastPayment->method }} @endif
-                    </p>
-                @else
-                    <p class="mt-3 text-2xl font-extrabold tabular-nums text-brand-100/40">—</p>
-                    <p class="mt-1.5 text-xs text-brand-100/60">Nothing recorded yet</p>
-                @endif
-            </div>
-        </div>
+        @endif
 
         {{-- Team / AMC: each only renders when there is something real to
              say -- see DashboardController's own doc block. Same two-tile

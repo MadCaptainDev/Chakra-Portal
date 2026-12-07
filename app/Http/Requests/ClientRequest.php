@@ -67,6 +67,19 @@ class ClientRequest extends FormRequest
                     $fail('Unknown placeholder '.implode(', ', $unknown).'. Use '.implode(', ', FootageFolder::PLACEHOLDERS).'.');
                 }
             }],
+
+            /*
+             * Which screens this client's portal has. The form posts the
+             * sections that are *on* -- a checkbox can only say "ticked" --
+             * and prepareForValidation() below inverts that into the
+             * disabled list the column actually stores. Only the inverted
+             * key is validated, and it is built by intersecting the post
+             * with PORTAL_SECTIONS, so a hand-crafted submission cannot
+             * invent a section any more than it can invent a module on the
+             * user form.
+             */
+            'portal_sections_disabled' => ['sometimes', 'array'],
+            'portal_sections_disabled.*' => [Rule::in(array_keys(Client::PORTAL_SECTIONS))],
         ];
     }
 
@@ -98,5 +111,27 @@ class ClientRequest extends FormRequest
                 ? $this->input('client_type')
                 : ($client?->client_type ?? Client::CLIENT_TYPE_REGULAR),
         ]);
+
+        /*
+         * The portal checklist, turned from the ticked sections into the
+         * unticked ones the column stores.
+         *
+         * Gated on the marker field rather than on portal_sections itself,
+         * for the same reason is_active carries a hidden 0: an unticked
+         * checkbox posts nothing, so a client whose portal is *every*
+         * section off would otherwise be indistinguishable from a form
+         * that never had the field. The marker separates them, and the
+         * quick client picker in the invoice modal -- which renders
+         * neither -- leaves the saved list untouched instead of resetting
+         * a studio's choices behind a name edit.
+         */
+        if ($this->has('portal_sections_form')) {
+            $keys = array_keys(Client::PORTAL_SECTIONS);
+            $selected = array_intersect($keys, (array) $this->input('portal_sections', []));
+
+            $this->merge([
+                'portal_sections_disabled' => array_values(array_diff($keys, $selected)),
+            ]);
+        }
     }
 }

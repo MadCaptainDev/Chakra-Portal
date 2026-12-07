@@ -22,7 +22,9 @@ class EnsureRoutinesGenerated
         $claimed = Cache::add('routines-generated-on-'.today()->toDateString(), true, now()->addDay());
 
         if ($claimed) {
-            app(RoutineOccurrenceGenerator::class)->run();
+            dispatch(function (): void {
+                app(RoutineOccurrenceGenerator::class)->run();
+            })->afterResponse();
         }
 
         return $next($request);

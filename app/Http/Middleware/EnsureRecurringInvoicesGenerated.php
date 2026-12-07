@@ -22,7 +22,9 @@ class EnsureRecurringInvoicesGenerated
         $claimed = Cache::add('recurring-invoices-generated-on-'.today()->toDateString(), true, now()->addDay());
 
         if ($claimed) {
-            app(RecurringInvoiceRunPipeline::class)->run();
+            dispatch(function (): void {
+                app(RecurringInvoiceRunPipeline::class)->run();
+            })->afterResponse();
         }
 
         return $next($request);

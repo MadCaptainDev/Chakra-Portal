@@ -171,6 +171,45 @@
     <x-input-error :messages="$errors->get('whatsapp_portal_enabled')" class="mt-2" />
 </div>
 
+{{-- Which screens this client's own sign-in shows them.
+
+     A property of the client, not of their login, so it lives here rather
+     than on the login panel: revoking a login and issuing a new one must
+     not quietly hand back the sections somebody decided to take away.
+
+     The hidden marker is what tells ClientRequest this form carried the
+     checklist at all. Without it, "every box unticked" and "this form does
+     not have the field" arrive identically, and the invoice modal's quick
+     edit -- which has no checklist -- would blank the list on save. --}}
+@php
+    $portalSections = old(
+        'portal_sections',
+        isset($client) ? $client->enabledPortalSections() : \App\Models\Client::defaultPortalSections(),
+    );
+@endphp
+
+<div class="mb-6">
+    <input type="hidden" name="portal_sections_form" value="1">
+
+    <p class="text-sm font-semibold text-white">Client portal</p>
+    <p class="mt-0.5 text-xs text-brand-100/60">
+        What this client sees in their sidebar when they sign in. Overview is always there. Unticking a section removes its link and closes the page behind it, so an old bookmark stops working too.
+    </p>
+
+    <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+        @foreach (\App\Models\Client::PORTAL_SECTIONS as $key => $label)
+            <label class="inline-flex items-center gap-2.5 text-sm text-brand-100/80">
+                <input type="checkbox" name="portal_sections[]" value="{{ $key }}"
+                       @checked(in_array($key, $portalSections, true))
+                       class="rounded bg-white/10 border-white/25 text-brand-400 focus:ring-brand-400">
+                {{ $label }}
+            </label>
+        @endforeach
+    </div>
+
+    <x-input-error :messages="$errors->get('portal_sections_disabled')" class="mt-2" />
+</div>
+
 <div class="flex items-center gap-4">
     <x-primary-button>Save</x-primary-button>
     <a href="{{ route('clients.index') }}" class="text-sm text-brand-100/70 hover:text-white">Cancel</a>
