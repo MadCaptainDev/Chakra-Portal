@@ -96,6 +96,21 @@ class InstagramConnectionController extends Controller
         // callback is a state that can be replayed.
         $client = $this->resolvePendingClient($pending, $request);
 
+        /*
+         * Came in through a reconnect link (InstagramLinkController): nobody
+         * is signed in, and the link token must still be the client's -- it
+         * is cleared on success, so the same link cannot be replayed.
+         */
+        $viaLink = is_array($pending) ? ($pending['via_link'] ?? null) : null;
+
+        if ($viaLink !== null) {
+            return $this->finishLink($request, $client, (string) $viaLink);
+        }
+
+        if (! $request->user()) {
+            return redirect()->route('login');
+        }
+
         $isClientUser = $request->user()->isClient();
 
         if (! $client) {
@@ -166,6 +181,48 @@ class InstagramConnectionController extends Controller
      * === leaks its contents one character at a time to anybody patient
      * enough to time the responses.
      */
+    private function finishLink(Request $request, ?Client $client, string $token): RedirectResponse
+    {
+        $done = redirect()->route('instagram.link.done');
+
+        if (! $client || ! $client->instagram_link_token || ! hash_equals($client->instagram_link_token, $token)) {
+            return $done->with('status', 'That link expired or was already used.');
+        }
+
+        if ($request->filled('error')) {
+            return $done->with('status', $request->string('error')->toString() === 'access_denied'
+                ? 'You cancelled on Instagram, so nothing changed.'
+                : 'Instagram refused the connection: '.$request->string('error_description')->toString());
+        }
+
+        $code = $request->string('code')->toString();
+
+        if ($code === '') {
+            return $done->with('status', 'Instagram sent you back without approving. Please try the link again.');
+        }
+
+        try {
+            $account = InstagramConnector::make()->connect($client, $code, $request->user());
+        } catch (InstagramException $e) {
+            return $done->with('status', 'Could not connect: '.$e->userMessage());
+        } catch (Throwable $e) {
+            Log::error('Instagram link connection failed unexpectedly.', [
+                'client_id' => $client->id,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+
+            return $done->with('status', 'Something went wrong on our side. We have been told.');
+        }
+
+        $client->forceFill(['instagram_link_token' => null])->save();
+
+        Log::info('Instagram reconnected from a link.', ['client_id' => $client->id, 'handle' => $account->handle()]);
+
+        return $done->with('instagram_link_ok', true)
+            ->with('status', 'Instagram connected: '.$account->handle().'.');
+    }
+
     private function resolvePendingClient(mixed $pending, Request $request): ?Client
     {
         if (! is_array($pending) || ! isset($pending['state'], $pending['client_id'])) {

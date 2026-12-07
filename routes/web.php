@@ -343,8 +343,21 @@ Route::middleware('auth')->group(function () {
  * -- see InstagramConnectionController for why that distinction is the whole
  * security design.
  */
-Route::middleware('auth')->get('oauth/instagram/callback', [InstagramConnectionController::class, 'callback'])
+// No 'auth': a client reconnecting from an ig/{token} link is not signed in.
+// The controller sends anyone else without a session to the login page.
+Route::get('oauth/instagram/callback', [InstagramConnectionController::class, 'callback'])
     ->name('instagram.callback');
+
+/*
+ * Reconnect Instagram without signing in -- the link staff send on WhatsApp
+ * when a client's token has expired. Same token-in-path convention as
+ * i/{token}; see InstagramLinkController.
+ */
+Route::get('ig/done', [\App\Http\Controllers\InstagramLinkController::class, 'done'])->name('instagram.link.done');
+Route::get('ig/{token}', [\App\Http\Controllers\InstagramLinkController::class, 'show'])
+    ->middleware('throttle:30,1')->name('instagram.link');
+Route::post('ig/{token}', [\App\Http\Controllers\InstagramLinkController::class, 'start'])
+    ->middleware('throttle:10,1')->name('instagram.link.start');
 
 /*
  * Employee / working-admin area. Scoped to the signed-in user. The logs-work

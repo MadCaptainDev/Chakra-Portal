@@ -175,4 +175,37 @@
             <p class="text-sm text-brand-100/60">Only somebody with client management rights can connect this.</p>
         @endif
     @endif
+    {{-- Most clients never sign in, so their own Connect button is never
+         pressed. Staff send this one-use link instead (see
+         InstagramLinkController); WhatsApp opens on the staff member's phone
+         with the message ready, because a message from the studio's API
+         number outside the 24-hour window would be refused. --}}
+    @if (! $selfService && $canManage && $configured && \App\Http\Controllers\InstagramLinkController::wanted($instagram))
+        @php
+            $igLink = \App\Http\Controllers\InstagramLinkController::urlFor($client);
+            $igPhone = $client->phone ? \App\Services\WhatsappSender::normalise($client->phone) : null;
+            $igText = 'Hi '.$client->name.', please tap this link and approve on Instagram so we can keep reporting on your reels: '.$igLink;
+        @endphp
+        <div class="mt-5 border-t border-white/10 pt-4" x-data="{ copied: false }">
+            <p class="text-sm font-semibold text-white">Send {{ $client->name }} a link</p>
+            <p class="mt-0.5 text-xs text-brand-100/60">
+                They tap it, approve on Instagram, done. No portal sign-in needed. Works once.
+            </p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <input type="text" readonly value="{{ $igLink }}" x-ref="iglink"
+                       class="min-w-0 flex-1 rounded-md bg-white/5 border-white/15 text-xs text-brand-100/80" onclick="this.select()">
+                <button type="button"
+                        @click="navigator.clipboard.writeText($refs.iglink.value); copied = true; setTimeout(() => copied = false, 2000)"
+                        class="rounded-md border border-brand-300 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-brand-200 hover:bg-white/10">
+                    <span x-text="copied ? 'Copied' : 'Copy'"></span>
+                </button>
+                @if ($igPhone)
+                    <a href="https://wa.me/{{ ltrim($igPhone, '+') }}?text={{ rawurlencode($igText) }}" target="_blank" rel="noopener"
+                       class="rounded-md bg-green-500/90 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-green-500">
+                        WhatsApp
+                    </a>
+                @endif
+            </div>
+        </div>
+    @endif
 </x-card>
