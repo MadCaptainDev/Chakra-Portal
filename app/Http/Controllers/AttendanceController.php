@@ -100,6 +100,8 @@ class AttendanceController extends Controller
             'summary' => AttendanceBook::summary($days),
             'comp' => AttendanceBook::compOff($u),
             'joined' => AttendanceBook::joinedOn($u),
+            // Today is shown whatever month is being viewed.
+            'today' => AttendanceBook::days($u, today(), today())->first(),
         ]);
 
         return view('attendance.team', [

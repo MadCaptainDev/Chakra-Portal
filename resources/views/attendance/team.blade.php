@@ -32,7 +32,7 @@
             <h3 class="mb-3 font-semibold text-white">Today · {{ today()->format('l j M') }}</h3>
             <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($grid as $row)
-                    @php $d = $row['days']->get(today()->toDateString()); $log = $todayLogs->get($row['user']->id); [$label, $bg] = AttendanceBook::STATUS[$d['status'] ?? 'upcoming']; @endphp
+                    @php $d = $row['today']; $log = $todayLogs->get($row['user']->id); [$label, $bg] = AttendanceBook::STATUS[$d['status']]; @endphp
                     <div class="flex items-center gap-3 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
                         <span class="h-3 w-3 rounded-full {{ $d['status'] === 'today' ? 'bg-white/20' : $bg }}"></span>
                         <span class="min-w-0 flex-1 truncate text-sm text-white">{{ $row['user']->name }}</span>

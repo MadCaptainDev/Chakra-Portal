@@ -73,6 +73,9 @@ class AttendanceAndMeetingsTest extends TestCase
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $this->actingAs($admin)->get(route('attendance.team'))->assertOk()->assertSee('Waiting for approval')->assertSee('Family function');
+        $this->actingAs($admin)->get(route('attendance.team', ['month' => '2026-11']))->assertOk()->assertSee('November 2026');
+        $this->actingAs($admin)->get(route('attendance.team', ['month' => '2027-01']))->assertOk();
+        $this->actingAs($admin)->get(route('attendance.index', ['user' => $nitis->id, 'month' => '2026-11']))->assertOk();
         $this->actingAs($admin)->post(route('attendance.leave.decide', $leave), ['decision' => 'approved'])->assertRedirect();
         $this->assertSame('leave', AttendanceBook::days($nitis, Carbon::parse('2026-12-10'), Carbon::parse('2026-12-10'))->first()['status']);
 
