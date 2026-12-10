@@ -102,7 +102,8 @@ class ShootController extends Controller
             // From Book shoots: the client who is running out.
             'client_id' => $request->integer('client_id') ?: null,
             'status' => Shoot::STATUS_PLANNED,
-            'starts_at' => now()->addDay()->setTime(9, 0),
+            // From the calendar's "Plan a shoot on this day".
+            'starts_at' => $this->requestedDay($request)?->setTime(9, 0) ?? now()->addDay()->setTime(9, 0),
         ])));
     }
 
@@ -200,6 +201,20 @@ class ShootController extends Controller
             'status' => ['required', Rule::in(array_keys(Shoot::STATUSES))],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
+    }
+
+    /** ?date=YYYY-MM-DD, if it is a real date; anything else is ignored. */
+    private function requestedDay(Request $request): ?\Illuminate\Support\Carbon
+    {
+        $date = (string) $request->query('date', '');
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return null;
+        }
+
+        $day = \Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $date);
+
+        return $day && $day->format('Y-m-d') === $date ? $day : null;
     }
 
     /**
