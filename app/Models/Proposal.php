@@ -34,6 +34,17 @@ class Proposal extends Model
         self::STATUS_DECLINED => 'Declined',
     ];
 
+    /** A4 pages, like the Print Bazzar design. */
+    public const FORMAT_DOCUMENT = 'document';
+
+    /** Full-screen slides the client clicks through, like the Riya design. */
+    public const FORMAT_DECK = 'deck';
+
+    public const FORMATS = [
+        self::FORMAT_DOCUMENT => 'Document (A4 pages)',
+        self::FORMAT_DECK => 'Slide deck',
+    ];
+
     /**
      * The Meta template ProposalController::sendWhatsapp() falls back to when
      * the client has not messaged the studio in the last 24 hours. Must be
@@ -46,6 +57,7 @@ class Proposal extends Model
         'client_id',
         'title',
         'status',
+        'format',
         'sections',
         'valid_until',
         'created_by_id',
@@ -57,6 +69,11 @@ class Proposal extends Model
         'token_issued_at' => 'datetime',
         'first_viewed_at' => 'datetime',
     ];
+
+    public function isDeck(): bool
+    {
+        return $this->format === self::FORMAT_DECK;
+    }
 
     public function client(): BelongsTo
     {

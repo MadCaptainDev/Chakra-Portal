@@ -45,6 +45,7 @@ class UpdateProposal extends Tool
             'client' => ['type' => 'string', 'description' => 'Client id or name; empty string or null to unlink.'],
             'valid_until' => ['type' => 'string', 'format' => 'date', 'description' => 'YYYY-MM-DD; empty to clear.'],
             'status' => ['type' => 'string', 'enum' => array_keys(Proposal::STATUSES)],
+            'format' => ['type' => 'string', 'enum' => array_keys(Proposal::FORMATS), 'description' => '"document" (A4 pages) or "deck" (interactive slides). The sections stay the same.'],
         ], ['proposal']);
     }
 
@@ -73,6 +74,10 @@ class UpdateProposal extends Tool
                 throw new ToolException('Status must be one of: '.implode(', ', array_keys(Proposal::STATUSES)).'.');
             }
             $proposal->status = $arguments['status'];
+        }
+
+        if (array_key_exists('format', $arguments)) {
+            $proposal->format = CreateProposal::format($arguments['format']);
         }
 
         $proposal->save();

@@ -48,7 +48,26 @@ class ProposalBlocks
         'swimlane' => 'Swimlane flow map',
         'chart' => 'Chart',
         'image' => 'Picture',
+        // Made for the slide-deck format (Proposal::FORMAT_DECK), where they
+        // are interactive; the A4 document and the PDF draw a still version.
+        'stats' => 'Big numbers',
+        'video' => 'Video',
+        'problems' => 'Problem picker',
+        'tabs' => 'Tabbed list',
+        'packages' => 'Packages',
+        'compare' => 'Compare table',
+        'payment_plan' => 'Payment plan',
+        'checklist' => 'Next steps and decision',
     ];
+
+    /** The block types made for the slide deck (see BLOCK_TYPES). */
+    public const DECK_BLOCK_TYPES = ['stats', 'video', 'problems', 'tabs', 'packages', 'compare', 'payment_plan', 'checklist'];
+
+    /** Uploaded or portfolio videos a proposal may play. */
+    public const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'm4v'];
+
+    /** How a section sits in the deck: alternate automatically, or forced. */
+    public const THEMES = ['auto', 'dark', 'light'];
 
     /** The three tags the design uses to mark who a statement belongs to. */
     public const TAGS = [
@@ -152,6 +171,12 @@ class ProposalBlocks
             'number' => self::str($data['number'] ?? '', 8),
             'title' => self::str($data['title'] ?? ''),
             'new_page' => (bool) ($data['new_page'] ?? false),
+            // Deck-only: the big statement under the eyebrow (**word** is
+            // picked out in the accent colour), one line of lede under it,
+            // and whether the slide is dark or light.
+            'headline' => self::str($data['headline'] ?? '', 300),
+            'lede' => self::str($data['lede'] ?? '', 1000),
+            'theme' => self::oneOf($data['theme'] ?? null, self::THEMES),
             'blocks' => $blocks,
         ];
     }
@@ -264,6 +289,78 @@ class ProposalBlocks
                 'path' => self::imagePath($b['path'] ?? null),
                 'caption' => self::str($b['caption'] ?? '', 500),
                 'size' => self::oneOf($b['size'] ?? null, ['full', 'medium']),
+            ],
+            'stats' => [
+                'items' => array_values(array_map(fn ($i) => [
+                    'value' => self::str($i['value'] ?? '', 40),
+                    'label' => self::str($i['label'] ?? '', 200),
+                ], array_filter((array) ($b['items'] ?? []), 'is_array'))),
+                'caption' => self::str($b['caption'] ?? '', 500),
+            ],
+            'video' => [
+                'path' => self::videoPath($b['path'] ?? null),
+                'url' => self::url($b['url'] ?? null),
+                'poster' => self::posterPath($b['poster'] ?? null),
+                'title' => self::str($b['title'] ?? '', 200),
+                'caption' => self::str($b['caption'] ?? '', 500),
+                'shape' => self::oneOf($b['shape'] ?? null, ['portrait', 'landscape', 'square']),
+            ],
+            'problems' => [
+                'prompt' => self::str($b['prompt'] ?? '', 300),
+                'items' => array_values(array_map(fn ($i) => [
+                    'title' => self::str($i['title'] ?? '', 200),
+                    'text' => self::str($i['text'] ?? '', 1000),
+                    'fix' => self::str($i['fix'] ?? '', 1000),
+                    'points_to' => max(0, min(9, (int) ($i['points_to'] ?? 0))),
+                ], array_filter((array) ($b['items'] ?? []), 'is_array'))),
+            ],
+            'tabs' => [
+                'items' => array_values(array_map(fn ($i) => [
+                    'label' => self::str($i['label'] ?? '', 120),
+                    'title' => self::str($i['title'] ?? '', 200),
+                    'text' => self::str($i['text'] ?? '', 2000),
+                    'footnote' => self::str($i['footnote'] ?? '', 300),
+                ], array_filter((array) ($b['items'] ?? []), 'is_array'))),
+            ],
+            'packages' => [
+                'items' => array_values(array_map(fn ($i) => [
+                    'name' => self::str($i['name'] ?? '', 120),
+                    'tagline' => self::str($i['tagline'] ?? '', 300),
+                    'price' => self::str($i['price'] ?? '', 80),
+                    'delivery' => self::str($i['delivery'] ?? '', 120),
+                    'maintenance' => self::str($i['maintenance'] ?? '', 160),
+                    'features' => self::strList($i['features'] ?? []),
+                    'schedule' => array_values(array_map(fn ($r) => [
+                        'label' => self::str($r['label'] ?? '', 120),
+                        'percent' => max(0, min(100, (int) ($r['percent'] ?? 0))),
+                        'amount' => self::amount($r['amount'] ?? ''),
+                    ], array_filter((array) ($i['schedule'] ?? []), 'is_array'))),
+                    'maintenance_amount' => self::amount($i['maintenance_amount'] ?? ''),
+                    'milestones' => array_values(array_map(fn ($m) => [
+                        'when' => self::str($m['when'] ?? '', 80),
+                        'title' => self::str($m['title'] ?? '', 200),
+                        'text' => self::str($m['text'] ?? '', 500),
+                    ], array_filter((array) ($i['milestones'] ?? []), 'is_array'))),
+                ], array_filter((array) ($b['items'] ?? []), 'is_array'))),
+                'note' => self::str($b['note'] ?? '', 500),
+            ],
+            'compare' => [
+                'header' => self::strList($b['header'] ?? [], keepEmpty: true),
+                'rows' => array_values(array_map(
+                    fn ($row) => self::strList(is_array($row) ? $row : [], keepEmpty: true),
+                    array_filter((array) ($b['rows'] ?? []), 'is_array')
+                )),
+                'diff_toggle' => (bool) ($b['diff_toggle'] ?? true),
+            ],
+            'payment_plan' => [
+                'gst_rate' => max(0, min(28, (int) ($b['gst_rate'] ?? 18))),
+                'caption' => self::str($b['caption'] ?? '', 500),
+            ],
+            'checklist' => [
+                'items' => self::strList($b['items'] ?? []),
+                'button' => self::str($b['button'] ?? 'Go ahead with {package}', 120),
+                'message' => self::str($b['message'] ?? '', 2000),
+                'signoff' => self::str($b['signoff'] ?? '', 120),
             ],
         };
     }
@@ -379,6 +476,102 @@ class ProposalBlocks
         return $sheets;
     }
 
+    /**
+     * Where a video block plays from: the uploaded / portfolio file, or an
+     * embeddable player for a link (YouTube, Vimeo, Instagram, Google
+     * Drive). A link no player understands is shown as a "Watch" button.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array{kind: 'file'|'embed'|'link'|'none', src: string}
+     */
+    public static function videoSource(array $block): array
+    {
+        if (($block['path'] ?? '') !== '') {
+            return ['kind' => 'file', 'src' => asset($block['path'])];
+        }
+
+        $url = (string) ($block['url'] ?? '');
+        if ($url === '') {
+            return ['kind' => 'none', 'src' => ''];
+        }
+
+        $patterns = [
+            '~(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{6,20})~' => 'https://www.youtube-nocookie.com/embed/%s?rel=0&playsinline=1',
+            '~vimeo\.com/(?:video/)?(\d{5,12})~' => 'https://player.vimeo.com/video/%s',
+            '~instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]{5,40})~' => 'https://www.instagram.com/p/%s/embed',
+            '~drive\.google\.com/(?:file/d/|open\?id=)([A-Za-z0-9_-]{10,80})~' => 'https://drive.google.com/file/d/%s/preview',
+        ];
+
+        foreach ($patterns as $pattern => $embed) {
+            if (preg_match($pattern, $url, $m)) {
+                return ['kind' => 'embed', 'src' => sprintf($embed, $m[1])];
+            }
+        }
+
+        if (preg_match('/\.(mp4|webm|m4v|mov)(\?|$)/i', $url)) {
+            return ['kind' => 'file', 'src' => $url];
+        }
+
+        return ['kind' => 'link', 'src' => $url];
+    }
+
+    /**
+     * The deck headline with **word** picked out in the accent colour --
+     * escaped first, like inline(), so nothing typed becomes markup.
+     */
+    public static function headline(?string $text): string
+    {
+        return preg_replace('/\*\*(.+?)\*\*/s', '<em>$1</em>', e((string) $text));
+    }
+
+    /**
+     * A schedule amount as rupees: "25500" or a range "7500-9000", with an
+     * optional multiplier (GST).
+     */
+    public static function rupees(string $amount, float $times = 1.0): string
+    {
+        if ($amount === '') {
+            return '';
+        }
+
+        $fmt = fn (string $n) => '₹'.self::indian((int) round(((float) $n) * $times));
+
+        return implode('–', array_map($fmt, explode('-', $amount)));
+    }
+
+    /** 1234567 as 12,34,567 -- the grouping an Indian reader expects. */
+    public static function indian(int $n): string
+    {
+        $s = (string) abs($n);
+        if (strlen($s) > 3) {
+            $last = substr($s, -3);
+            $rest = substr($s, 0, -3);
+            $s = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest).','.$last;
+        }
+
+        return ($n < 0 ? '-' : '').$s;
+    }
+
+    /**
+     * The packages block of a deck, if it has one: the payment plan, the
+     * compare table and the decision all read from it.
+     *
+     * @param  list<array<string, mixed>>  $sections
+     * @return list<array<string, mixed>>
+     */
+    public static function packagesOf(array $sections): array
+    {
+        foreach ($sections as $section) {
+            foreach ($section['data']['blocks'] ?? [] as $block) {
+                if ($block['type'] === 'packages') {
+                    return $block['items'];
+                }
+            }
+        }
+
+        return [];
+    }
+
     public static function techLogoPath(string $key): ?string
     {
         $path = 'images/proposals/tech/'.$key.'.svg';
@@ -433,5 +626,56 @@ class ProposalBlocks
         $path = self::logoPath($path);
 
         return $path !== null && preg_match('/\.(svg|png|jpe?g|webp)$/i', $path) ? $path : '';
+    }
+
+    /**
+     * A video file this app stored: a proposal upload, or a portfolio video
+     * (already made to be shown to prospects). Nothing else under public/.
+     */
+    private static function videoPath(mixed $path): string
+    {
+        if (! is_string($path) || $path === '' || str_contains($path, '..')) {
+            return '';
+        }
+
+        $allowed = str_starts_with($path, 'uploads/proposals/') || str_starts_with($path, 'uploads/portfolio/');
+
+        return $allowed && preg_match('/\.('.implode('|', self::VIDEO_EXTENSIONS).')$/i', $path) ? $path : '';
+    }
+
+    /** A video's still: proposal art, or a portfolio thumbnail. */
+    private static function posterPath(mixed $path): string
+    {
+        if (is_string($path) && str_starts_with($path, 'uploads/portfolio/') && ! str_contains($path, '..')
+            && preg_match('/\.(png|jpe?g|webp)$/i', $path)) {
+            return $path;
+        }
+
+        return self::imagePath($path);
+    }
+
+    /** An http(s) link, or nothing -- never javascript: or a data: URL. */
+    private static function url(mixed $url): string
+    {
+        if (! is_string($url)) {
+            return '';
+        }
+
+        $url = trim($url);
+
+        return preg_match('~^https?://[^\s<>"]+$~i', $url) && strlen($url) <= 1000 ? $url : '';
+    }
+
+    /** "25500", "25,500" or "7500-9000" kept as plain digits; anything else is dropped. */
+    private static function amount(mixed $value): string
+    {
+        if (! is_scalar($value)) {
+            return '';
+        }
+
+        $clean = preg_replace('/[₹,\s]/u', '', (string) $value);
+        $clean = str_replace('–', '-', $clean);
+
+        return preg_match('/^\d{1,9}(-\d{1,9})?$/', $clean) ? $clean : '';
     }
 }

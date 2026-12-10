@@ -245,3 +245,25 @@
                     @focusin.stop="setActive(s, b, {})"></figcaption>
     </figure>
 </template>
+
+{{-- The deck blocks: a preview label, the block as JSON to edit in place,
+     and for a video an upload button. Claude (MCP) writes these too. --}}
+<template x-if="deckTypes.includes(block.type)">
+    <div class="cp-ui" style="border: 1px dashed #67BCD4; border-radius: 12px; padding: 14px; background: #F2F9FC;" @focusin.stop="setActive(s, b, {})">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#3D8CA6;font-weight:600;text-transform:uppercase;letter-spacing:.08em;">
+            <span x-text="(blockTypes[block.type] ?? block.type) + ' · shown interactive in the slide deck'"></span>
+            <template x-if="block.type === 'video'">
+                <label style="cursor:pointer;text-transform:none;letter-spacing:0;font-weight:600;color:#fff;background:#4FA9C4;border-radius:6px;padding:4px 10px;">
+                    <span x-text="block.path ? 'Replace video' : 'Upload video'"></span>
+                    <input type="file" accept="video/mp4,video/webm,video/quicktime,.m4v" style="display:none" @change="uploadVideo(s, b, $event)">
+                </label>
+            </template>
+        </div>
+        <template x-if="block.type === 'video' && block.path">
+            <video :src="'/' + block.path" controls preload="metadata" style="margin-top:10px;max-height:260px;max-width:100%;border-radius:8px;background:#000"></video>
+        </template>
+        <textarea :value="blockJson(block)" @change="replaceBlockJson(s, b, $event.target.value)" spellcheck="false"
+                  style="margin-top:10px;width:100%;min-height:180px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #D1D5DB;border-radius:8px;padding:10px;color:#111827;background:#fff"></textarea>
+        <p style="margin-top:6px;font-size:12px;color:#6B7280">Edit the JSON, then click outside the box. For a video, paste a YouTube / Instagram / Vimeo / Drive link into "url", or upload a file.</p>
+    </div>
+</template>

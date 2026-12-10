@@ -74,6 +74,7 @@ class ProposalController extends Controller
             'title' => $request->validated('title'),
             'client_id' => $request->validated('client_id'),
             'valid_until' => $request->validated('valid_until'),
+            'format' => $request->validated('format') ?? Proposal::FORMAT_DOCUMENT,
             'status' => Proposal::STATUS_DRAFT,
             'created_by_id' => $request->user()->id,
         ]);
@@ -107,6 +108,41 @@ class ProposalController extends Controller
         ]);
     }
 
+    /**
+     * The proposal as the client will see it in slide-deck form -- staff
+     * check it here before sharing. Works for a document too, so a
+     * document can be previewed as a deck before switching its format.
+     */
+    public function deck(Proposal $proposal): View
+    {
+        $proposal->load('client');
+
+        return view('proposals.deck', [
+            'proposal' => $proposal,
+            'settings' => CompanySetting::current(),
+            'mode' => 'admin',
+            'backUrl' => route('proposals.show', $proposal),
+            'pdfUrl' => route('proposals.pdf', $proposal),
+        ]);
+    }
+
+    /**
+     * A video for a video block, uploaded from the editor. Stored under
+     * public/uploads/proposals/videos like the cover logo, and only the
+     * path comes back: the block keeps it once the proposal is saved.
+     */
+    public function storeVideo(Request $request, Proposal $proposal): JsonResponse
+    {
+        $request->validate([
+            'video' => ['required', 'file', 'mimetypes:video/mp4,video/webm,video/quicktime,video/x-m4v', 'max:204800'],
+        ], [
+            'video.mimetypes' => 'Upload an MP4, WebM or MOV video.',
+            'video.max' => 'That video is over 200 MB. Export a smaller copy, or paste a YouTube / Drive link instead.',
+        ]);
+
+        return response()->json(['path' => PublicUpload::store($request->file('video'), 'proposals/videos')]);
+    }
+
     public function edit(Proposal $proposal): View
     {
         return view('proposals.edit', $this->editorData($proposal));
@@ -120,6 +156,7 @@ class ProposalController extends Controller
             'title' => $request->validated('title'),
             'client_id' => $request->validated('client_id'),
             'valid_until' => $request->validated('valid_until'),
+            'format' => $request->validated('format') ?? $proposal->format ?? Proposal::FORMAT_DOCUMENT,
         ]);
         $proposal->sections = $this->sectionsWithLogo($request, ProposalBlocks::normalizeSections($request->sectionsForm()));
         $proposal->save();

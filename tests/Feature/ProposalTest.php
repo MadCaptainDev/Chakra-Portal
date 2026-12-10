@@ -631,12 +631,13 @@ class ProposalTest extends TestCase
         // a complete template of it. Chart and picture came later and are not
         // part of that design -- adding them here would change another
         // client's document; ProposalChartAndImageTest covers them instead.
+        // The slide-deck blocks are the Riya design, ProposalDeckTest.
         $used = collect($proposal->normalizedSections())
             ->flatMap(fn ($s) => $s['data']['blocks'] ?? [])
             ->pluck('type')
             ->unique();
         $this->assertEqualsCanonicalizing(
-            array_values(array_diff(array_keys(ProposalBlocks::BLOCK_TYPES), ['chart', 'image'])),
+            array_values(array_diff(array_keys(ProposalBlocks::BLOCK_TYPES), ['chart', 'image', ...ProposalBlocks::DECK_BLOCK_TYPES])),
             $used->all()
         );
 

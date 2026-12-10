@@ -44,6 +44,7 @@ class CreateProposal extends Tool
             'title' => ['type' => 'string', 'description' => 'Internal name, e.g. "Acme — Online store". The client sees the cover, not this.'],
             'client' => ['type' => 'string', 'description' => 'The client, by id or name. Leave out for a prospect who is not a client yet.'],
             'valid_until' => ['type' => 'string', 'format' => 'date', 'description' => 'YYYY-MM-DD, optional.'],
+            'format' => ['type' => 'string', 'enum' => array_keys(Proposal::FORMATS), 'description' => '"document" (A4 pages, the default) or "deck" (full-screen interactive slides, like the Riya proposal). See proposal_guide.'],
             'sections' => ['type' => 'array', 'items' => ['type' => 'object'], 'description' => 'The document: a cover, then sections. See proposal_guide.'],
             'duplicate_of' => ['type' => 'string', 'description' => 'Copy the sections of this proposal (id or title) instead of passing sections.'],
         ], ['title']);
@@ -63,7 +64,9 @@ class CreateProposal extends Tool
             if (! empty($arguments['sections'])) {
                 throw new ToolException('Pass either sections or duplicate_of, not both.');
             }
-            $sections = ProposalToolSupport::find($arguments['duplicate_of'])->normalizedSections();
+            $source = ProposalToolSupport::find($arguments['duplicate_of']);
+            $sections = $source->normalizedSections();
+            $arguments['format'] ??= $source->format;
         } elseif (! empty($arguments['sections'])) {
             ['sections' => $sections, 'problems' => $problems] = ProposalToolSupport::prepare((array) $arguments['sections']);
         } else {
@@ -80,6 +83,7 @@ class CreateProposal extends Tool
             'title' => $title,
             'client_id' => $client?->id,
             'valid_until' => ProposalToolSupport::date($arguments['valid_until'] ?? null),
+            'format' => self::format($arguments['format'] ?? null),
             'status' => Proposal::STATUS_DRAFT,
             'created_by_id' => $user->id,
             'sections' => $sections,
@@ -89,5 +93,18 @@ class CreateProposal extends Tool
             'outline' => ProposalToolSupport::outline($proposal),
             'problems' => $problems,
         ];
+    }
+
+    public static function format(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return Proposal::FORMAT_DOCUMENT;
+        }
+
+        if (! array_key_exists((string) $value, Proposal::FORMATS)) {
+            throw new ToolException('Format must be "document" or "deck".');
+        }
+
+        return (string) $value;
     }
 }

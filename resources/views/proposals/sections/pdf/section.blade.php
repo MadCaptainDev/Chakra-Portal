@@ -8,6 +8,6 @@
              grid; the plain ones (paragraph, list, table, ...) are shared. --}}
         @include(view()->exists('proposals.blocks.pdf.'.$block['type'])
             ? 'proposals.blocks.pdf.'.$block['type']
-            : 'proposals.blocks.'.$block['type'], ['block' => $block])
+            : 'proposals.blocks.'.$block['type'], ['block' => $block, 'packages' => $packages ?? []])
     @endforeach
 </div>

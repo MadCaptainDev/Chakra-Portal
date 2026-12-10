@@ -113,6 +113,7 @@
     @include('proposals.sections.pdf.section', [
         'data' => $section['data'],
         'breakBefore' => $i > 0 && $section['data']['new_page'],
+        'packages' => \App\Support\ProposalBlocks::packagesOf($sections),
     ])
 @endforeach
 

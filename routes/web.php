@@ -1404,12 +1404,15 @@ Route::middleware(['auth', 'module:proposals,view'])->group(function () {
 
     Route::get('proposals/{proposal}', [ProposalController::class, 'show'])->name('proposals.show');
     Route::get('proposals/{proposal}/pdf', [ProposalController::class, 'pdf'])->name('proposals.pdf');
+    Route::get('proposals/{proposal}/deck', [ProposalController::class, 'deck'])->name('proposals.deck');
 
     Route::middleware('module:proposals,edit')->group(function () {
         Route::get('proposals/{proposal}/edit', [ProposalController::class, 'edit'])->name('proposals.edit');
         Route::put('proposals/{proposal}', [ProposalController::class, 'update'])->name('proposals.update');
         Route::patch('proposals/{proposal}/status', [ProposalController::class, 'updateStatus'])->name('proposals.status');
         Route::post('proposals/{proposal}/link', [ProposalController::class, 'issueLink'])->name('proposals.link');
+        Route::post('proposals/{proposal}/videos', [ProposalController::class, 'storeVideo'])
+            ->middleware('throttle:20,1')->name('proposals.videos.store');
         Route::delete('proposals/{proposal}/link', [ProposalController::class, 'revokeLink'])->name('proposals.link.revoke');
         // Same ability as the link itself -- sending it is handing it out.
         Route::post('proposals/{proposal}/send-whatsapp', [ProposalController::class, 'sendWhatsapp'])

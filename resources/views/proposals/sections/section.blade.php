@@ -24,7 +24,7 @@
     </div>
 
     @foreach ($data['blocks'] as $block)
-        @include('proposals.blocks.'.$block['type'], ['block' => $block])
+        @include('proposals.blocks.'.$block['type'], ['block' => $block, 'packages' => $packages ?? []])
     @endforeach
 
     @if ($mode === 'public' && $commentable)

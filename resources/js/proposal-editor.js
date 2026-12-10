@@ -386,13 +386,14 @@ export function proposalEditor(config) {
 
     return {
         sections: config.sections.map(prepareSection),
-        meta: { title: config.title ?? '', client_id: config.clientId ?? '', valid_until: config.validUntil ?? '' },
+        meta: { title: config.title ?? '', client_id: config.clientId ?? '', valid_until: config.validUntil ?? '', format: config.format ?? 'document' },
         clients: config.clients,
         studioLogos: config.studioLogos,
         techLogos: config.techLogos,
         tags: TAG_NAMES,
         styles: STYLES,
         blockTypes: config.blockTypes,
+        deckTypes: config.deckTypes ?? [],
 
         // Where the caret is: section, block, and inside the block an item
         // (i), a sub-item (j), or a table/swimlane cell (r, c).
@@ -406,6 +407,7 @@ export function proposalEditor(config) {
         saving: false,
         savedAt: null,
         error: null,
+        uploading: false,
         history: [],
         insertOpen: false,
 
@@ -598,6 +600,59 @@ export function proposalEditor(config) {
 
         /* --------------------------------------------------------- blocks */
 
+        /** A deck block (packages, compare, video, ...) shown as its JSON. */
+        blockJson(block) {
+            const { _uid, ...b } = block;
+
+            return JSON.stringify(b, null, 2);
+        },
+
+        replaceBlockJson(s, b, text) {
+            const current = this.sections[s].data.blocks[b];
+            let parsed;
+            try {
+                parsed = JSON.parse(text);
+            } catch {
+                this.error = 'That block is not valid JSON, so it was not changed. Check for a missing comma or quote.';
+
+                return;
+            }
+            this.remember();
+            this.sections[s].data.blocks[b] = { ...parsed, type: current.type, _uid: current._uid };
+            this.error = null;
+            this.dirty = true;
+        },
+
+        /** Upload a video file for a video block; the server returns its path. */
+        async uploadVideo(s, b, event) {
+            const file = event.target.files?.[0];
+            if (!file || !config.videoUploadUrl) return;
+            const block = this.sections[s].data.blocks[b];
+            const body = new FormData();
+            body.append('_token', config.csrf);
+            body.append('video', file);
+            this.uploading = true;
+            try {
+                const response = await fetch(config.videoUploadUrl, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body,
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    this.error = (data.errors ? Object.values(data.errors)[0]?.[0] : null) || data.message || 'The video could not be uploaded.';
+
+                    return;
+                }
+                block.path = data.path;
+                block.url = '';
+                this.dirty = true;
+            } finally {
+                this.uploading = false;
+                event.target.value = '';
+            }
+        },
+
         insertBlock(type) {
             this.insertOpen = false;
             this.remember();
@@ -613,7 +668,10 @@ export function proposalEditor(config) {
 
             const blocks = this.sections[s].data.blocks;
             const at = this.active.s === s && this.active.b !== null ? this.active.b + 1 : blocks.length;
-            const block = prepareBlock(BLANKS[type](), nextUid());
+            // The deck blocks start from the same worked example the
+            // connector's proposal_guide shows, edited as JSON in place.
+            const blank = BLANKS[type] ? BLANKS[type]() : JSON.parse(JSON.stringify(config.blockExamples?.[type] ?? { type }));
+            const block = prepareBlock(blank, nextUid());
 
             // Replacing an untouched empty paragraph reads as "turn this line
             // into a table", the way Word's insert behaves on a blank line.
@@ -982,6 +1040,7 @@ export function proposalEditor(config) {
             body.append('title', this.meta.title);
             body.append('client_id', this.meta.client_id ?? '');
             body.append('valid_until', this.meta.valid_until ?? '');
+            body.append('format', this.meta.format ?? 'document');
             body.append('sections_json', JSON.stringify(this.serialize()));
             if (this.logoFile) body.append('cover_logo', this.logoFile);
             if (this.removeLogo) body.append('remove_cover_logo', '1');
@@ -1022,6 +1081,7 @@ export function proposalEditor(config) {
         },
 
         get saveLabel() {
+            if (this.uploading) return 'Uploading video…';
             if (this.saving) return 'Saving…';
             if (this.dirty) return 'Unsaved changes';
             if (this.savedAt) return 'Saved ' + this.savedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

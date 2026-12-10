@@ -111,6 +111,7 @@ class ProposalToolSupport
     {
         return [
             'view_url' => route('proposals.show', $proposal),
+            'deck_url' => route('proposals.deck', $proposal),
             'edit_url' => route('proposals.edit', $proposal),
             'pdf_url' => route('proposals.pdf', $proposal),
             'client_link' => $proposal->publicUrl(),
@@ -126,6 +127,7 @@ class ProposalToolSupport
             'id' => $proposal->id,
             'title' => $proposal->title,
             'status' => $proposal->status,
+            'format' => $proposal->format ?? Proposal::FORMAT_DOCUMENT,
             'client' => $proposal->client ? ['id' => $proposal->client->id, 'name' => $proposal->client->name] : null,
             'valid_until' => $proposal->valid_until?->toDateString(),
             'updated_at' => $proposal->updated_at?->toDateTimeString(),

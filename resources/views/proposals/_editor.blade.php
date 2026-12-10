@@ -36,6 +36,10 @@
             $key => ($path = ProposalBlocks::techLogoPath($key)) ? asset($path) : null,
         ]),
         'blockTypes' => ProposalBlocks::BLOCK_TYPES,
+        'deckTypes' => ProposalBlocks::DECK_BLOCK_TYPES,
+        'blockExamples' => \App\Tools\Proposals\ProposalGuide::EXAMPLES,
+        'format' => $proposal->format ?? \App\Models\Proposal::FORMAT_DOCUMENT,
+        'videoUploadUrl' => $proposal->exists ? route('proposals.videos.store', $proposal) : null,
         'assetBase' => rtrim(asset('/'), '/').'/',
         'saveUrl' => $proposal->exists ? route('proposals.update', $proposal) : route('proposals.store'),
         'method' => $proposal->exists ? 'PUT' : 'POST',
@@ -70,6 +74,11 @@
                 <template x-for="c in clients" :key="c.id">
                     <option :value="c.id" x-text="c.name" :selected="String(c.id) === String(meta.client_id)"></option>
                 </template>
+            </select>
+            <select x-model="meta.format" @change="dirty = true" class="{{ $select }} max-w-[10rem]" aria-label="Format" title="How the client reads it">
+                @foreach (\App\Models\Proposal::FORMATS as $value => $label)
+                    <option value="{{ $value }}">{{ $label }}</option>
+                @endforeach
             </select>
             <label class="flex items-center gap-1 text-xs text-brand-100/60">
                 Valid until

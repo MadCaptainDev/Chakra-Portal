@@ -39,6 +39,17 @@ class PublicProposalController extends Controller
             ->get()
             ->groupBy(fn (ProposalComment $c) => $c->section_key ?? '');
 
+        if ($proposal->isDeck()) {
+            return view('proposals.deck', [
+                'proposal' => $proposal,
+                'threads' => $threads,
+                'token' => $token,
+                'mode' => 'public',
+                'settings' => CompanySetting::current(),
+                'pdfUrl' => route('proposals.public-pdf', $token),
+            ]);
+        }
+
         return view('proposals.public', [
             'proposal' => $proposal,
             'threads' => $threads,

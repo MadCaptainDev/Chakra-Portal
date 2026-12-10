@@ -159,6 +159,7 @@ class Server
             new Proposals\ListProposalComments,
             new Proposals\ReplyToProposalComment,
             new Proposals\SetProposalCommentStatus,
+            new Proposals\AddProposalVideo,
             new Proposals\ShareProposal,
             new Proposals\SendProposalWhatsapp,
             new Proposals\DeleteProposal,

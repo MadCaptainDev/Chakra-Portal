@@ -21,6 +21,7 @@ class ProposalRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'client_id' => ['nullable', 'exists:clients,id'],
             'valid_until' => ['nullable', 'date'],
+            'format' => ['nullable', 'string', 'in:'.implode(',', array_keys(\App\Models\Proposal::FORMATS))],
             /*
              * The editor posts the whole document as one JSON string, in the
              * stored shape. It is not validated field by field here:

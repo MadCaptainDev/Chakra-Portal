@@ -35,6 +35,7 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+                <x-btn :href="route('proposals.deck', $proposal)" variant="secondary" size="sm" target="_blank">{{ $proposal->isDeck() ? 'Open slide deck' : 'Preview as slides' }}</x-btn>
                 <x-btn :href="route('proposals.pdf', $proposal)" variant="secondary" size="sm">Download PDF</x-btn>
                 @can('proposals.edit')
                     <x-btn :href="route('proposals.edit', $proposal)" size="sm">Edit</x-btn>

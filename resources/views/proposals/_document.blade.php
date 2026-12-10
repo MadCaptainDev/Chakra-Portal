@@ -37,6 +37,7 @@
                             'openCount' => $commentCounts[$section['key']] ?? 0,
                             'openAnchor' => $commentAnchors[$section['key']] ?? null,
                             'token' => $token,
+                            'packages' => \App\Support\ProposalBlocks::packagesOf($proposal->normalizedSections()),
                         ])
                     @endforeach
                 </div>
