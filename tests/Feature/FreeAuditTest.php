@@ -94,6 +94,9 @@ class FreeAuditTest extends TestCase
     public function test_an_audit_is_scored_from_the_real_numbers_and_shown(): void
     {
         $this->fakeApify();
+        // The WhatsApp button only appears when the studio number is set;
+        // set it here rather than rely on whatever .env the run happens to have.
+        config(['studio.whatsapp' => '+91 98765 43210']);
         $audit = InstagramAudit::create(['username' => 'suryas_test', 'name' => 'Surya', 'phone' => '9876543210']);
 
         app(InstagramAuditor::class)->run($audit);
