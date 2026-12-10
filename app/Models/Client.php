@@ -534,4 +534,10 @@ class Client extends Model
     {
         return $this->hasOne(ClientBrief::class);
     }
+
+    /** Brand kit files kept in Google Drive -- see App\Services\GoogleDrive\BrandKit. */
+    public function brandAssets(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BrandAsset::class);
+    }
 }

@@ -111,7 +111,7 @@
     <div class="space-y-6" x-data="{ tab: 'overview',
              go() {
                  const h = window.location.hash.slice(1);
-                 const t = ({ competitors: 'social', credentials: 'access', login: 'access', team: 'access' })[h] ?? (['overview', 'setup', 'brief', 'money', 'social', 'access'].includes(h) ? h : null);
+                 const t = ({ competitors: 'social', credentials: 'access', login: 'access', team: 'access' })[h] ?? (['overview', 'setup', 'brief', 'brand', 'money', 'social', 'access'].includes(h) ? h : null);
                  if (t) { this.tab = t; }
              } }"
          x-init="go()" @hashchange.window="go()">
@@ -124,6 +124,7 @@
                 'brief' => ['label' => 'Brand Brief', 'count' => $client->brief?->exists
                     ? $client->brief->requiredAnswered().'/'.$client->brief->requiredTotal()
                     : null],
+                'brand' => ['label' => 'Brand kit', 'count' => $client->brandAssets()->count() ?: null],
                 'money' => ['label' => auth()->user()->canSeeMoney() ? 'Money & hours' : 'Hours'],
                 'social' => ['label' => 'Social', 'count' => $client->socialAccounts
                     ->where('status', App\Models\SocialAccount::STATUS_CONNECTED)->count() ?: null],
@@ -344,6 +345,10 @@
             </div>
         </x-card>
 
+        </div>
+
+        <div x-show="tab === 'brand'" x-cloak class="space-y-6">
+            @include('clients._brand')
         </div>
 
         <div x-show="tab === 'money'" x-cloak class="space-y-6">

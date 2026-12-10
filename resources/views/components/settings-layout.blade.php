@@ -27,6 +27,7 @@
             'whatsapp-automations.index' => 'WhatsApp alerts',
             'instagram-settings.edit' => 'Instagram',
             'notion.edit' => 'Notion',
+            'google-drive.edit' => 'Google Drive',
             'ai.edit' => 'Assistant',
             'push.edit' => 'Notifications',
             'competitor-settings.edit' => 'Competitor Analysis',

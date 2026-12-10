@@ -916,6 +916,20 @@ Route::middleware(['auth', 'module:clients,view'])->scopeBindings()->group(funct
 
     Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
 
+    // Brand kit (Google Drive): anyone who can open the client can download; changing it is `edit`.
+    Route::get('clients/{client}/brand/{asset}/download', [\App\Http\Controllers\BrandAssetController::class, 'download'])
+->withoutScopedBindings()        ->name('clients.brand.download');
+    Route::post('clients/{client}/brand', [\App\Http\Controllers\BrandAssetController::class, 'store'])
+        ->middleware('module:clients,edit')->name('clients.brand.store');
+    Route::post('clients/{client}/brand/sync', [\App\Http\Controllers\BrandAssetController::class, 'sync'])
+        ->middleware('module:clients,edit')->name('clients.brand.sync');
+    Route::patch('clients/{client}/brand/{asset}', [\App\Http\Controllers\BrandAssetController::class, 'update'])
+        ->middleware('module:clients,edit')->withoutScopedBindings()->name('clients.brand.update');
+    Route::post('clients/{client}/brand/{asset}/logo', [\App\Http\Controllers\BrandAssetController::class, 'logo'])
+        ->middleware('module:clients,edit')->withoutScopedBindings()->name('clients.brand.logo');
+    Route::delete('clients/{client}/brand/{asset}', [\App\Http\Controllers\BrandAssetController::class, 'destroy'])
+        ->middleware('module:clients,edit')->withoutScopedBindings()->name('clients.brand.destroy');
+
     Route::get('clients/{client}/edit', [ClientController::class, 'edit'])
         ->middleware('module:clients,edit')->name('clients.edit');
     Route::match(['put', 'patch'], 'clients/{client}', [ClientController::class, 'update'])
@@ -1731,6 +1745,16 @@ Route::middleware(['auth', 'admin', 'recurring.catchup', 'recognitions.catchup',
     Route::get('notion', [NotionSettingController::class, 'edit'])->name('notion.edit');
     Route::put('notion', [NotionSettingController::class, 'update'])->name('notion.update');
     Route::post('notion/recheck', [NotionSettingController::class, 'recheck'])->name('notion.recheck');
+
+    /*
+     * Google Drive (the studio's Google One account), where client brand kits live.
+     * Admin-only: the sign-in it stores can read and write that whole Drive.
+     */
+    Route::get('google-drive', [\App\Http\Controllers\GoogleDriveSettingController::class, 'edit'])->name('google-drive.edit');
+    Route::put('google-drive', [\App\Http\Controllers\GoogleDriveSettingController::class, 'update'])->name('google-drive.update');
+    Route::post('google-drive/connect', [\App\Http\Controllers\GoogleDriveSettingController::class, 'connect'])->name('google-drive.connect');
+    Route::get('google-drive/callback', [\App\Http\Controllers\GoogleDriveSettingController::class, 'callback'])->name('google-drive.callback');
+    Route::post('google-drive/disconnect', [\App\Http\Controllers\GoogleDriveSettingController::class, 'disconnect'])->name('google-drive.disconnect');
 
     /*
      * The WhatsApp assistant's Anthropic key. Admin-only, and the sharpest
