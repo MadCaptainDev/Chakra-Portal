@@ -76,7 +76,7 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 class="text-xl font-bold text-white">Month in detail</h2>
-                <p class="text-sm text-brand-100/60">From the editing cards on Editor Updates (and the Chakra Planner before the board started). A video counts once it is approved, posted or delivered, on the day the editor marked it done, never on a day they did not work. Half-done or cancelled work is not counted. Videos are the main count; pictures are separate; stories and YouTube are not counted. Each video belongs to one editor, whoever spent the most time on it; others who worked on it show as helped.</p>
+                <p class="text-sm text-brand-100/60">From the editing cards on Editor Updates (and the Chakra Planner before the board started). A video counts once it is approved, posted or delivered, on the day the editor marked it done, never on a day they did not work. Half-done or cancelled work is not counted. Videos are the main count; pictures are separate; stories and YouTube are not counted. Shoots are the shoots they were on the crew for. Each video belongs to one editor, whoever spent the most time on it; others who worked on it show as helped.</p>
             </div>
             <x-tab-nav :tabs="[
                 'this' => ['label' => $panels['this']['month']->format('F').' (so far)', 'count' => $panels['this']['videos']],
@@ -100,7 +100,8 @@
                     </x-stat-card>
                     <x-stat-card label="Hours logged" :value="number_format($m['hours'])" accent="gray">from timesheets</x-stat-card>
                 </div>
-                <div class="grid grid-cols-3 gap-3">
+                <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <x-stat-card label="Shoots" :value="$m['shoots']" accent="brand">on the crew</x-stat-card>
                     <x-stat-card label="Present" :value="$fmt($m['present'])" accent="green">days</x-stat-card>
                     <x-stat-card label="Absent" :value="$fmt($m['absent'])" accent="red">days</x-stat-card>
                     <x-stat-card label="Leave" :value="$fmt($m['leave'])" accent="amber">days</x-stat-card>
@@ -165,7 +166,7 @@
                                     @php
                                         $rows = $m['days']->filter(fn ($d) => $d['date']->lte(today())
                                             && ! in_array($d['status'], ['not_joined', 'no_record'], true)
-                                            && (! in_array($d['status'], ['weekly_off', 'holiday'], true) || $d['videos']->isNotEmpty() || $d['pictures']->isNotEmpty() || $d['helped']->isNotEmpty()))->reverse();
+                                            && (! in_array($d['status'], ['weekly_off', 'holiday'], true) || $d['videos']->isNotEmpty() || $d['pictures']->isNotEmpty() || $d['helped']->isNotEmpty() || $d['shoots']->isNotEmpty()))->reverse();
                                     @endphp
                                     @forelse ($rows as $d)
                                         @php $c = $chip[$d['status']] ?? null; $n = $d['videos']->count(); @endphp
@@ -196,6 +197,11 @@
                                                             <span class="truncate">{{ $v->title }}</span>
                                                             @if ($v->helper_names)<span class="shrink-0 rounded bg-white/10 px-1 text-[10px] text-brand-100/70">+{{ count($v->helper_names) }}</span>@endif
                                                         </{{ $open($v) ? 'a' : 'span' }}>
+                                                    @endforeach
+                                                    @foreach ($d['shoots'] as $sh)
+                                                        <a href="{{ route('shoots.show', $sh->id) }}" class="inline-flex max-w-[18rem] items-center gap-1 rounded-md bg-sky-400/10 px-2 py-0.5 text-xs text-sky-100 ring-1 ring-sky-400/25 hover:brightness-125" title="Shoot: {{ $sh->title }}">
+                                                            <span class="shrink-0 text-[10px] uppercase tracking-wide text-sky-200/70">Shoot</span><span class="truncate">{{ $sh->title }}</span>
+                                                        </a>
                                                     @endforeach
                                                     @foreach ($d['pictures'] as $v)
                                                         <{{ $open($v) ? 'a' : 'span' }} @if ($open($v)) href="{{ $open($v) }}" @endif
@@ -259,6 +265,7 @@
                             <th class="px-3 py-2.5 text-right font-semibold text-violet-300/80">L</th>
                             <th class="px-3 py-2.5 text-right font-semibold">Videos</th>
                             <th class="px-3 py-2.5 text-right font-semibold">Pictures</th>
+                            <th class="px-3 py-2.5 text-right font-semibold">Shoots</th>
                             <th class="px-5 py-2.5 text-right font-semibold">Hours</th>
                         </tr>
                     </thead>
@@ -282,6 +289,7 @@
                                 <td class="px-3 py-3 text-right font-semibold tabular-nums text-violet-200">{{ $fmt($h['leave']) }}</td>
                                 <td class="px-3 py-3 text-right text-base font-bold tabular-nums text-white">{{ $h['videos'] }}</td>
                                 <td class="px-3 py-3 text-right tabular-nums text-amber-200">{{ $h['pictures'] }}</td>
+                                <td class="px-3 py-3 text-right tabular-nums text-sky-200">{{ $h['shoots'] }}</td>
                                 <td class="px-5 py-3 text-right tabular-nums text-brand-100/80">{{ number_format($h['hours']) }}</td>
                             </tr>
                         @endforeach

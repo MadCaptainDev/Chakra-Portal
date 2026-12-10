@@ -32,11 +32,13 @@ class EmployeeSummary
         $owned = CompletedVideos::forUser($user, $from)['owned'];
         $videosByMonth = $owned->where('type', 'video')->countBy(fn ($v) => $v->day->format('Y-m'));
         $picturesByMonth = $owned->where('type', 'picture')->countBy(fn ($v) => $v->day->format('Y-m'));
+        $shootsByMonth = Scorecard::shoots($user, $from->toDateString(), today()->toDateString())
+            ->countBy(fn ($x) => substr((string) $x->starts_at, 0, 7));
         $hoursByMonth = TimesheetEntry::where('user_id', $user->id)->where('status', '!=', TimesheetEntry::STATUS_CANCELLED)
             ->where('worked_on', '>=', $from->toDateString())->get(['worked_on', 'minutes'])
             ->groupBy(fn ($e) => Carbon::parse($e->worked_on)->format('Y-m'))->map(fn ($g) => (int) $g->sum('minutes'));
 
-        $history = $book->groupBy(fn ($d) => $d['date']->format('Y-m'))->map(function ($days, $key) use ($videosByMonth, $picturesByMonth, $hoursByMonth) {
+        $history = $book->groupBy(fn ($d) => $d['date']->format('Y-m'))->map(function ($days, $key) use ($videosByMonth, $picturesByMonth, $shootsByMonth, $hoursByMonth) {
             $s = AttendanceBook::summary($days);
             $n = $s['present'] + $s['absent'];
 
@@ -46,6 +48,7 @@ class EmployeeSummary
                 'rate' => $n > 0 ? (int) round($s['present'] / $n * 100) : null,
                 'videos' => $videosByMonth->get($key, 0),
                 'pictures' => $picturesByMonth->get($key, 0),
+                'shoots' => $shootsByMonth->get($key, 0),
                 'hours' => intdiv($hoursByMonth->get($key, 0), 60),
             ];
         })->reverse()->values();
@@ -80,8 +83,10 @@ class EmployeeSummary
         $videos = $mine['owned']->where('type', 'video')->groupBy(fn ($v) => $v->day->toDateString());
         $pictures = $mine['owned']->where('type', 'picture')->groupBy(fn ($v) => $v->day->toDateString());
         $helped = $mine['helped']->groupBy(fn ($v) => $v->day->toDateString());
+        $shoots = Scorecard::shoots($user, $start->toDateString(), $end->toDateString())
+            ->groupBy(fn ($x) => substr((string) $x->starts_at, 0, 10));
 
-        $days = $book->map(fn ($d, $key) => $d + ['videos' => $videos->get($key, collect()), 'pictures' => $pictures->get($key, collect()), 'helped' => $helped->get($key, collect())])->values();
+        $days = $book->map(fn ($d, $key) => $d + ['videos' => $videos->get($key, collect()), 'pictures' => $pictures->get($key, collect()), 'helped' => $helped->get($key, collect()), 'shoots' => $shoots->get($key, collect())])->values();
         $all = $mine['owned']->where('type', 'video');
         $s = AttendanceBook::summary($book);
         $best = $days->sortByDesc(fn ($d) => $d['videos']->count())->first();
@@ -98,6 +103,7 @@ class EmployeeSummary
             'ready' => $all->where('state', 'ready')->count(),
             'helped' => $mine['helped']->count(),
             'pictures' => $mine['owned']->where('type', 'picture')->count(),
+            'shoots' => $shoots->flatten(1)->count(),
             'perDay' => $s['present'] > 0 ? round($all->count() / $s['present'], 1) : null,
             'best' => $best && $best['videos']->isNotEmpty() ? $best : null,
             'peak' => max(1, $days->max(fn ($d) => $d['videos']->count())),

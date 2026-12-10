@@ -88,7 +88,8 @@ class ScorecardTest extends TestCase
         $this->assertSame(5, $card['categories']['attendance']['score']);
         $this->assertSame(5, $card['categories']['timesheet']['score']);
         $this->assertSame(5, $card['categories']['delivery']['score']);
-        $this->assertNull($card['categories']['quality']['score']);
+        $this->assertArrayNotHasKey('quality', $card['categories'], 'no cuts sent at all: not scored, not shown');
+        $this->assertArrayNotHasKey('shoot_run', $card['categories'], 'an editor with no shoots is not scored on shoots');
         $this->assertSame([15, 15, 'green'], [$card['total'], $card['max'], $card['light']]);
     }
 
@@ -123,5 +124,39 @@ class ScorecardTest extends TestCase
         $this->actingAs($admin)->get(route('users.index'))->assertOk()->assertSee('Gokul')->assertSee(route('users.show', $me));
         $this->actingAs($admin)->get(route('users.show', $me))->assertOk()
             ->assertSee('Employee details')->assertSee('November 2026')->assertSee('Month by month')->assertDontSee('Comp off');
+    }
+
+    private function shoot(User $user, string $day, array $set = []): int
+    {
+        $id = DB::table('shoots')->insertGetId(array_merge(['title' => 'Shoot '.$day, 'starts_at' => $day.' 10:00:00', 'status' => 'completed',
+            'departed_at' => $day.' 09:00:00', 'reached_at' => $day.' 09:40:00', 'started_at' => $day.' 10:00:00', 'finished_at' => $day.' 13:00:00',
+            'footage_filed_at' => $day.' 15:00:00', 'created_at' => now(), 'updated_at' => now()], $set));
+        DB::table('shoot_crew')->insert(['shoot_id' => $id, 'user_id' => $user->id, 'back_at_office_at' => $day.' 14:00:00', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
+    public function test_shoot_crew_is_scored_on_their_shoots(): void
+    {
+        $me = $this->employee('Nitis');
+        foreach (self::WEEK as $d) {
+            $this->log($me, $d);
+            $this->onTime($me, $d);
+        }
+        $this->shoot($me, '2026-11-16');
+        $this->shoot($me, '2026-11-17', ['footage_filed_at' => null]);
+        $this->shoot($me, '2026-11-18', ['reached_at' => null]);
+        $this->shoot($me, '2026-11-19', ['cancelled_at' => '2026-11-04 10:00:00', 'status' => 'cancelled']);
+
+        $card = Scorecard::for($me, Scorecard::lastMonth());
+
+        $this->assertSame(3, $card['categories']['shoot_run']['score'], '2 of 3 logged fully; the cancelled one is left out');
+        $this->assertStringContainsString('2 of 3 shoots', $card['categories']['shoot_run']['why']);
+        $this->assertSame(3, $card['categories']['shoot_after']['score'], 'footage not filed for one of 3');
+        $this->assertArrayNotHasKey('delivery', $card['categories'], 'no editing cards: not scored on edits');
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->actingAs($admin)->get(route('users.show', $me))->assertOk()
+            ->assertSee('Shoot run logged')->assertSee('After the shoot')->assertSee('Shoot 2026-11-16');
     }
 }

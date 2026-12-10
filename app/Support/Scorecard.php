@@ -42,12 +42,20 @@ class Scorecard
         $from = $month->toDateString();
         $to = $month->copy()->endOfMonth()->toDateString();
 
+        // Admins who never log a timesheet are not on the attendance book: no attendance or
+        // timesheet measure for them, rather than a zero.
+        $tracked = AttendanceBook::people()->contains('id', $user->id);
         $cats = [
-            'attendance' => self::attendance($user, $month),
-            'timesheet' => self::timesheet($user, $month, $from, $to),
+            'attendance' => $tracked ? self::attendance($user, $month) : null,
+            'timesheet' => $tracked ? self::timesheet($user, $month, $from, $to) : null,
             'delivery' => self::delivery($user, $from, $to),
             'quality' => self::quality($user, $from, $to),
+            'shoot_run' => self::shootRun($user, $from, $to),
+            'shoot_after' => self::shootAfter($user, $from, $to),
         ];
+        // A measure for work this person did not do that month is left off, not shown empty:
+        // editors are not scored on shoots, shoot crew not on edits.
+        $cats = array_filter($cats, fn ($c) => $c !== null);
 
         $scored = array_filter($cats, fn ($c) => $c['score'] !== null);
         $total = array_sum(array_column($scored, 'score'));
@@ -153,13 +161,16 @@ class Scorecard
         return self::cat('Timesheet on time', $score, $why);
     }
 
-    private static function delivery(User $user, string $from, string $to): array
+    private static function delivery(User $user, string $from, string $to): ?array
     {
         $cards = DB::table('todos')->where('user_id', $user->id)->where('board', 'editing')
             ->whereIn('kind', ['reel', 'post', 'delivered'])->where('status', '!=', 'cancelled')
             ->whereBetween('due_on', [$from, $to])
             ->get(['due_on', 'ready_at', 'posted_at']);
 
+        if ($cards->isEmpty()) {
+            return null;
+        }
         if ($cards->count() < self::MIN_SAMPLE) {
             return self::cat('Delivered on time', null, 'Not enough videos due to score ('.$cards->count().')');
         }
@@ -174,13 +185,16 @@ class Scorecard
             "{$onTime} of {$cards->count()} videos ready by their due date");
     }
 
-    private static function quality(User $user, string $from, string $to): array
+    private static function quality(User $user, string $from, string $to): ?array
     {
         $cuts = DB::table('review_videos')->where('uploaded_by_id', $user->id)->where('version', 1)
             ->whereIn('status', ['approved', 'changes'])
             ->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->pluck('status');
 
+        if ($cuts->isEmpty()) {
+            return null;
+        }
         if ($cuts->count() < self::MIN_SAMPLE) {
             return self::cat('Approved first time', null, 'Not enough cuts reviewed to score ('.$cuts->count().')');
         }
@@ -189,6 +203,60 @@ class Scorecard
 
         return self::cat('Approved first time', (int) round(self::MAX * $ok / $cuts->count()),
             "{$ok} of {$cuts->count()} first cuts approved without changes");
+    }
+
+    /** The after-shoot steps (footage filed, kit returned, back at office) exist from this day. */
+    public const SHOOT_STEPS_FROM = '2026-11-11';
+
+    /** Shoots this person was crew on that actually happened (not cancelled, under way or done). */
+    public static function shoots(User $user, string $from, string $to): \Illuminate\Support\Collection
+    {
+        return DB::table('shoots as s')->join('shoot_crew as c', 'c.shoot_id', '=', 's.id')
+            ->where('c.user_id', $user->id)->whereNull('s.cancelled_at')
+            ->whereBetween('s.starts_at', [$from.' 00:00:00', $to.' 23:59:59'])->where('s.starts_at', '<', today())
+            ->where(fn ($q) => $q->whereNotNull('s.started_at')->orWhereNotNull('s.departed_at')->orWhere('s.status', 'completed'))
+            ->get(['s.id', 's.title', 's.starts_at', 's.departed_at', 's.reached_at', 's.started_at', 's.finished_at', 's.footage_filed_at', 'c.back_at_office_at', 'c.next_shoot_id']);
+    }
+
+    /** Every step of the shoot day tapped in the portal: left office, reached, started, wrapped. */
+    private static function shootRun(User $user, string $from, string $to): ?array
+    {
+        $shoots = self::shoots($user, $from, $to);
+        if ($shoots->isEmpty()) {
+            return null;
+        }
+        if ($shoots->count() < self::MIN_SAMPLE) {
+            return self::cat('Shoot run logged', null, 'Not enough shoots to score ('.$shoots->count().')');
+        }
+        $full = $shoots->filter(fn ($x) => $x->departed_at && $x->reached_at && $x->started_at && $x->finished_at);
+        $missing = $shoots->count() - $full->count();
+
+        return self::cat('Shoot run logged', (int) round(self::MAX * $full->count() / $shoots->count()),
+            "{$full->count()} of {$shoots->count()} shoots logged from leaving the office to wrap".($missing ? " ({$missing} with steps missing)" : ''));
+    }
+
+    /** After wrap: footage filed, kit returned, and back at office (or on to the next shoot) logged. */
+    private static function shootAfter(User $user, string $from, string $to): ?array
+    {
+        $shoots = self::shoots($user, max($from, self::SHOOT_STEPS_FROM), $to)->filter(fn ($x) => $x->finished_at);
+        if ($shoots->isEmpty()) {
+            return null;
+        }
+        if ($shoots->count() < self::MIN_SAMPLE) {
+            return self::cat('After the shoot', null, 'Not enough wrapped shoots to score ('.$shoots->count().')');
+        }
+        $events = DB::table('shoot_events')->whereIn('shoot_id', $shoots->pluck('id'))->whereIn('type', ['kit_picked', 'kit_returned'])
+            ->get(['shoot_id', 'type'])->groupBy('shoot_id');
+        $done = $shoots->filter(function ($x) use ($events) {
+            $types = $events->get($x->id, collect())->pluck('type');
+            $kitOk = ! $types->contains('kit_picked') || $types->contains('kit_returned');
+
+            return $x->footage_filed_at && $kitOk && ($x->back_at_office_at || $x->next_shoot_id);
+        });
+        $noFootage = $shoots->whereNull('footage_filed_at')->count();
+
+        return self::cat('After the shoot', (int) round(self::MAX * $done->count() / $shoots->count()),
+            "{$done->count()} of {$shoots->count()} wrapped shoots with footage filed, kit returned and back at office logged".($noFootage ? " · footage not filed for {$noFootage}" : ''));
     }
 
     private static function cat(string $label, ?int $score, string $why): array
