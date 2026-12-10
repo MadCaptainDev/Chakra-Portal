@@ -89,8 +89,8 @@ class ScorecardTest extends TestCase
         $this->assertSame(5, $card['categories']['timesheet']['score']);
         $this->assertSame(5, $card['categories']['delivery']['score']);
         $this->assertArrayNotHasKey('quality', $card['categories'], 'no cuts sent at all: not scored, not shown');
-        $this->assertArrayNotHasKey('shoot_run', $card['categories'], 'an editor with no shoots is not scored on shoots');
-        $this->assertSame([15, 15, 'green'], [$card['total'], $card['max'], $card['light']]);
+        $this->assertSame('Delivered on time', $card['categories']['delivery']['label'], 'an editor with no shoots is not scored on shoots');
+        $this->assertSame([20, 20, 'green'], [$card['total'], $card['max'], $card['light']]);
     }
 
     public function test_late_videos_bring_it_down_to_red(): void
@@ -150,13 +150,22 @@ class ScorecardTest extends TestCase
 
         $card = Scorecard::for($me, Scorecard::lastMonth());
 
-        $this->assertSame(3, $card['categories']['shoot_run']['score'], '2 of 3 logged fully; the cancelled one is left out');
-        $this->assertStringContainsString('2 of 3 shoots', $card['categories']['shoot_run']['why']);
-        $this->assertSame(3, $card['categories']['shoot_after']['score'], 'footage not filed for one of 3');
-        $this->assertArrayNotHasKey('delivery', $card['categories'], 'no editing cards: not scored on edits');
+        $this->assertSame(['Shoot run logged', 3], [$card['categories']['delivery']['label'], $card['categories']['delivery']['score']], '2 of 3 logged fully; the cancelled one is left out');
+        $this->assertStringContainsString('2 of 3 shoots', $card['categories']['delivery']['why']);
+        $this->assertSame(['After the shoot', 3], [$card['categories']['quality']['label'], $card['categories']['quality']['score']], 'footage not filed for one of 3');
+        $this->assertSame([16, 20], [$card['total'], $card['max']], 'same four measures, out of the same 20');
+
+        // Edits and shoots in the same month: still four measures, pooled by count.
+        foreach (['2026-11-02', '2026-11-03', '2026-11-04'] as $d) {
+            $this->card($me, $d, $d.' 10:00:00');
+        }
+        $both = Scorecard::for($me, Scorecard::lastMonth());
+        $this->assertCount(4, $both['categories']);
+        $this->assertSame(['On time (edits + shoots)', 4], [$both['categories']['delivery']['label'], $both['categories']['delivery']['score']], '5 of 6 on time');
+        $this->assertSame(20, $both['max']);
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $this->actingAs($admin)->get(route('users.show', $me))->assertOk()
-            ->assertSee('Shoot run logged')->assertSee('After the shoot')->assertSee('Shoot 2026-11-16');
+            ->assertSee('On time (edits + shoots)')->assertSee('After the shoot')->assertSee('Shoot 2026-11-16');
     }
 }

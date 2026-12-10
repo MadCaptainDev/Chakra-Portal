@@ -48,19 +48,20 @@ class Scorecard
         $cats = [
             'attendance' => $tracked ? self::attendance($user, $month) : null,
             'timesheet' => $tracked ? self::timesheet($user, $month, $from, $to) : null,
-            'delivery' => self::delivery($user, $from, $to),
-            'quality' => self::quality($user, $from, $to),
-            'shoot_run' => self::shootRun($user, $from, $to),
-            'shoot_after' => self::shootAfter($user, $from, $to),
+            // Editors are scored on their edits, shoot crew on their shoots, people who do both on both
+            // pooled -- always the same four measures, so every score is out of the same 20.
+            'delivery' => self::merge('On time (edits + shoots)', self::delivery($user, $from, $to), self::shootRun($user, $from, $to)),
+            'quality' => self::merge('Done right (edits + shoots)', self::quality($user, $from, $to), self::shootAfter($user, $from, $to)),
         ];
-        // A measure for work this person did not do that month is left off, not shown empty:
-        // editors are not scored on shoots, shoot crew not on edits.
         $cats = array_filter($cats, fn ($c) => $c !== null);
 
         $scored = array_filter($cats, fn ($c) => $c['score'] !== null);
-        $total = array_sum(array_column($scored, 'score'));
-        $max = count($scored) * self::MAX;
-        $pct = $max > 0 ? (int) round($total / $max * 100) : null;
+        $got = array_sum(array_column($scored, 'score'));
+        $outOf = count($scored) * self::MAX;
+        $pct = $outOf > 0 ? (int) round($got / $outOf * 100) : null;
+        // Everyone is shown out of the same total; a measure with nothing to score is scaled over.
+        $max = 4 * self::MAX;
+        $total = $pct === null ? 0 : (int) round($pct * $max / 100);
 
         return [
             'month' => $month,
@@ -182,7 +183,7 @@ class Scorecard
         })->count();
 
         return self::cat('Delivered on time', (int) round(self::MAX * $onTime / $cards->count()),
-            "{$onTime} of {$cards->count()} videos ready by their due date");
+            "{$onTime} of {$cards->count()} videos ready by their due date", $onTime, $cards->count());
     }
 
     private static function quality(User $user, string $from, string $to): ?array
@@ -202,7 +203,7 @@ class Scorecard
         $ok = $cuts->filter(fn ($s) => $s === 'approved')->count();
 
         return self::cat('Approved first time', (int) round(self::MAX * $ok / $cuts->count()),
-            "{$ok} of {$cuts->count()} first cuts approved without changes");
+            "{$ok} of {$cuts->count()} first cuts approved without changes", $ok, $cuts->count());
     }
 
     /** The after-shoot steps (footage filed, kit returned, back at office) exist from this day. */
@@ -232,7 +233,8 @@ class Scorecard
         $missing = $shoots->count() - $full->count();
 
         return self::cat('Shoot run logged', (int) round(self::MAX * $full->count() / $shoots->count()),
-            "{$full->count()} of {$shoots->count()} shoots logged from leaving the office to wrap".($missing ? " ({$missing} with steps missing)" : ''));
+            "{$full->count()} of {$shoots->count()} shoots logged from leaving the office to wrap".($missing ? " ({$missing} with steps missing)" : ''),
+            $full->count(), $shoots->count());
     }
 
     /** After wrap: footage filed, kit returned, and back at office (or on to the next shoot) logged. */
@@ -256,11 +258,33 @@ class Scorecard
         $noFootage = $shoots->whereNull('footage_filed_at')->count();
 
         return self::cat('After the shoot', (int) round(self::MAX * $done->count() / $shoots->count()),
-            "{$done->count()} of {$shoots->count()} wrapped shoots with footage filed, kit returned and back at office logged".($noFootage ? " · footage not filed for {$noFootage}" : ''));
+            "{$done->count()} of {$shoots->count()} wrapped shoots with footage filed, kit returned and back at office logged".($noFootage ? " · footage not filed for {$noFootage}" : ''),
+            $done->count(), $shoots->count());
     }
 
-    private static function cat(string $label, ?int $score, string $why): array
+    private static function cat(string $label, ?int $score, string $why, int $ok = 0, int $of = 0): array
     {
-        return ['label' => $label, 'score' => $score, 'max' => self::MAX, 'why' => $why];
+        return ['label' => $label, 'score' => $score, 'max' => self::MAX, 'why' => $why, 'ok' => $ok, 'of' => $of];
+    }
+
+    /**
+     * One measure from the editing side and the shoot side of the same idea, so someone who
+     * edits AND shoots has the same four measures as everyone else. Both scored: pooled by count.
+     */
+    private static function merge(string $label, ?array $edit, ?array $shoot): ?array
+    {
+        $parts = array_values(array_filter([$edit, $shoot]));
+        if (count($parts) < 2) {
+            return $parts[0] ?? null;
+        }
+        $scored = array_values(array_filter($parts, fn ($c) => $c['score'] !== null));
+        $why = implode(' · ', array_column($parts, 'why'));
+        if (count($scored) < 2) {
+            return $scored ? ['label' => $label] + array_merge($scored[0], ['why' => $why]) : self::cat($label, null, $why);
+        }
+        $ok = $scored[0]['ok'] + $scored[1]['ok'];
+        $of = $scored[0]['of'] + $scored[1]['of'];
+
+        return self::cat($label, (int) round(self::MAX * $ok / $of), $why, $ok, $of);
     }
 }
