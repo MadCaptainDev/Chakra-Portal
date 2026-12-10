@@ -60,13 +60,8 @@ class ShootController extends Controller
          * number here -- it is how a studio finds the lens that never came
          * back without walking the cupboard.
          */
-        $overdue = ShootKit::query()
-            ->whereNotNull('checked_out_at')
-            ->whereNull('returned_at')
-            ->whereHas('shoot', fn ($query) => $query
-                ->where('status', '!=', Shoot::STATUS_CANCELLED)
-                ->where('starts_at', '<', now()->startOfDay()))
-            ->count();
+        $kitOut = \App\Support\KitStillOut::byShoot();
+        $overdue = $kitOut->sum(fn (array $g) => $g['lines']->count());
 
         return view('shoots.index', [
             'shoots' => $shoots,
@@ -77,6 +72,7 @@ class ShootController extends Controller
             'upcomingCount' => Shoot::upcoming()->count(),
             'thisWeek' => Shoot::upcoming()->where('starts_at', '<', now()->endOfWeek())->count(),
             'overdueKit' => $overdue,
+            'kitOut' => $kitOut,
             // Notion shoots that a sync cannot turn into a portal shoot
             // yet -- surfaced here rather than on a page of their own, so
             // fixing them starts from the same screen that needs them.

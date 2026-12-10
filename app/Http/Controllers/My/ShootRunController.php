@@ -11,6 +11,7 @@ use App\Models\ShootVideo;
 use App\Models\Video;
 use App\Services\KitCustody;
 use App\Services\ShootRun;
+use App\Support\KitStillOut;
 use App\Support\CrewShootRecord;
 use App\Support\KitBundle;
 use App\Support\KitSuggestion;
@@ -80,6 +81,9 @@ class ShootRunController extends Controller
             // Their own record; an admin, who sees every shoot above, sees everyone's.
             'past' => CrewShootRecord::shoots($user->isAdmin() ? null : $user),
             'person' => $user->isAdmin() ? null : $user,
+            // Kit from a shoot that is over but never checked back in. Stays
+            // here, whatever the shoot's date, until it is marked back.
+            'kitOut' => KitStillOut::byShoot($user->isAdmin() ? null : $user),
         ]);
     }
 
@@ -384,7 +388,10 @@ class ShootRunController extends Controller
     /** Bring the kit back: everything in good order, or one line with a problem. */
     public function returnKit(Request $request, Shoot $shoot): RedirectResponse
     {
-        $this->authoriseCrew($shoot);
+        // Whoever took the kit out can always bring it back, crew or not.
+        if (! $shoot->kits()->where('checked_out_by_id', $request->user()->id)->exists()) {
+            $this->authoriseCrew($shoot);
+        }
 
         $data = $request->validate([
             'kit_id' => ['nullable', 'integer'],

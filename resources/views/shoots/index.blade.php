@@ -45,8 +45,8 @@
             <x-stat-card label="This week" :value="$thisWeek" accent="gray" icon="calendar" />
             <x-stat-card label="Kit still out" :value="$overdueKit"
                          :accent="$overdueKit > 0 ? 'red' : 'green'" icon="alert"
-                         :href="$overdueKit > 0 ? route('shoots.index', ['past' => 1]) : null">
-                {{ $overdueKit > 0 ? 'From shoots that have finished' : 'Everything is back' }}
+                         :href="$overdueKit > 0 ? '#kit-out' : null">
+                {{ $overdueKit > 0 ? 'With '.$kitOut->pluck('takenBy')->unique()->implode(', ') : 'Everything is back' }}
             </x-stat-card>
             {{-- Shot, but nothing added to the Reel Planner yet -- see
                  Shoot::scopeNeedsContentAdded(). --}}
@@ -62,6 +62,47 @@
                 {{ $scriptApprovalCount > 0 ? 'Shooting within 2 days, not signed off' : 'All caught up' }}
             </x-stat-card>
         </div>
+
+        @if ($kitOut->isNotEmpty())
+            {{-- Who has it, from which shoot, for how long. Checking it back in
+                 happens on the shoot (office) or on My Shoots (crew). --}}
+            <section id="kit-out" class="scroll-mt-4 rounded-2xl bg-red-500/[0.06] ring-1 ring-red-400/20 p-4 sm:p-5" x-data="{ all: false }">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 class="font-bold text-white">Kit still out <span class="text-red-200/80 font-semibold">· {{ $overdueKit }} {{ Str::plural('item', $overdueKit) }}</span></h2>
+                    <p class="text-xs text-brand-100/60">The crew can mark it back from My Shoots; you can check it in on the shoot.</p>
+                </div>
+                <div class="mt-3 space-y-2">
+                    @foreach ($kitOut as $i => $group)
+                        @php $days = (int) $group['since']->copy()->startOfDay()->diffInDays(now()->startOfDay()); @endphp
+                        <a href="{{ route('shoots.show', $group['shoot']) }}" @if ($i >= 4) x-show="all" x-cloak @endif
+                           class="block rounded-xl bg-brand-900/50 ring-1 ring-white/10 hover:ring-brand-400/50 px-3 py-2.5 transition">
+                            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                <p class="font-semibold text-white truncate">
+                                    {{ $group['shoot']->client?->name ?? $group['shoot']->title }}
+                                    <span class="font-normal text-brand-100/60">· {{ $group['shoot']->starts_at->format('j M') }}</span>
+                                    @if ($group['shoot']->isCancelled())
+                                        <span class="ml-1 text-[11px] font-semibold text-brand-100/70 bg-white/10 rounded-full px-2 py-0.5">Cancelled</span>
+                                    @endif
+                                </p>
+                                <p class="text-sm">
+                                    <span class="font-semibold text-white">With {{ $group['takenBy'] }}</span>
+                                    <span class="{{ $days >= 2 ? 'text-red-300' : 'text-amber-200' }}">
+                                        · {{ $days === 0 ? 'since today' : ($days === 1 ? 'since yesterday' : $days.' days') }}
+                                    </span>
+                                </p>
+                            </div>
+                            <p class="mt-1 text-xs text-brand-100/60 line-clamp-2">
+                                {{ $group['lines']->map(fn ($l) => ($l->item?->name ?? 'Item').($l->quantity > 1 ? ' ×'.$l->quantity : ''))->implode(' · ') }}
+                            </p>
+                        </a>
+                    @endforeach
+                </div>
+                @if ($kitOut->count() > 4)
+                    <button type="button" @click="all = !all" class="mt-2 text-sm font-semibold text-brand-300 hover:text-brand-200"
+                            x-text="all ? 'Show fewer' : 'Show all {{ $kitOut->count() }} shoots'"></button>
+                @endif
+            </section>
+        @endif
 
         <x-filter-bar>
             <form method="GET" action="{{ route('shoots.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

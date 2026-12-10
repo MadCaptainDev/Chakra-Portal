@@ -37,6 +37,42 @@
             <p class="mt-1 text-sm text-brand-100/65">Your next shoot and its scripts, ready before you leave.</p>
         </header>
 
+        @if ($kitOut->isNotEmpty())
+            {{-- Kit from a shoot that's over, never marked back. It stays here
+                 until it is, whatever day the shoot was. --}}
+            <section class="rounded-2xl bg-amber-500/10 ring-1 ring-amber-400/30 p-4">
+                <h2 class="font-bold text-amber-100">Bring the kit back to the office</h2>
+                <p class="mt-0.5 text-sm text-amber-100/70">Once it's on the office shelf, tap the button. Something broken or missing? Open the shoot and mark that item.</p>
+                <div class="mt-3 space-y-2">
+                    @foreach ($kitOut as $group)
+                        @php $days = (int) $group['since']->copy()->startOfDay()->diffInDays(now()->startOfDay()); @endphp
+                        <div class="rounded-xl bg-brand-900/60 ring-1 ring-white/10 p-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-white truncate">{{ $group['shoot']->client?->name ?? $group['shoot']->title }}</p>
+                                    <p class="text-xs text-brand-100/60">
+                                        {{ $group['shoot']->starts_at->format('D j M') }} · taken by {{ $group['takenBy'] }}
+                                        · <span class="{{ $days >= 2 ? 'text-red-300' : '' }}">{{ $days === 0 ? 'today' : ($days === 1 ? 'yesterday' : $days.' days ago') }}</span>
+                                    </p>
+                                </div>
+                                <a href="{{ route('my.shoots.run', $group['shoot']) }}" class="shrink-0 text-xs font-semibold text-brand-300 hover:text-brand-200">Open shoot</a>
+                            </div>
+                            <p class="mt-2 text-xs text-brand-100/70">
+                                {{ $group['lines']->map(fn ($l) => ($l->item?->name ?? 'Item').($l->quantity > 1 ? ' ×'.$l->quantity : ''))->implode(' · ') }}
+                            </p>
+                            <form method="POST" action="{{ route('my.shoots.kit.return', $group['shoot']) }}" class="mt-3"
+                                  onsubmit="return confirm('Mark all {{ $group['lines']->count() }} items as back in the office?')">
+                                @csrf
+                                <button class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold text-sm py-2.5 transition">
+                                    All {{ $group['lines']->count() }} {{ Str::plural('item', $group['lines']->count()) }} are back in the office
+                                </button>
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         @if ($next)
             @php
                 [$pill, $pillClass] = $state($next);
