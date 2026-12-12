@@ -13,6 +13,7 @@ import { editingDay } from './editing-day.js';
 import { editorTimeline } from './editor-timeline.js';
 import { kitGrid } from './kit-grid.js';
 import { plannerWeb } from './planner-web.js';
+import { videoAnalysis } from './video-analysis.js';
 import { ventureBoard } from './venture-board.js';
 import { videoReview, reviewUploader } from './video-review.js';
 import { hookIdeas } from './hook-ideas.js';
@@ -37,6 +38,8 @@ Alpine.data('editingDay', editingDay);
 // The live timeline on Editor Updates -- see resources/js/editor-timeline.js.
 Alpine.data('editorTimeline', editorTimeline);
 Alpine.data('plannerWeb', plannerWeb);
+// Video Analysis -- see resources/js/video-analysis.js.
+Alpine.data('videoAnalysis', videoAnalysis);
 // The admin dashboard's "My ventures" -- see resources/js/venture-board.js.
 Alpine.data('ventureBoard', ventureBoard);
 // Video review and the editors' upload -- see resources/js/video-review.js.

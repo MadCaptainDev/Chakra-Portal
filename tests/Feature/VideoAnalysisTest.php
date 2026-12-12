@@ -138,16 +138,35 @@ class VideoAnalysisTest extends TestCase
         $this->assertSame('untagged', VideoAnalysis::records(['q' => 'old long'])->first()['format']);
     }
 
-    public function test_the_page_needs_the_permission_and_shows_records(): void
+    public function test_the_page_and_its_data_need_the_permission(): void
     {
-        $this->actingAs(User::factory()->create(['role' => User::ROLE_EMPLOYEE]))->get('/video-analysis')->assertForbidden();
+        $nobody = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $this->actingAs($nobody)->get('/video-analysis')->assertForbidden();
+        $this->actingAs($nobody)->getJson('/video-analysis/data')->assertForbidden();
 
-        $this->actingAs($this->viewer())->get('/video-analysis?range=all&group=editor&sort=views')
-            ->assertOk()
-            ->assertSee('Janet - Pregnancy cravings')
-            ->assertSee('Old long video')
-            ->assertSee('Gokul')
-            ->assertDontSee('Invoiced per video');
+        // The page is a shell; the reels arrive from data().
+        $this->actingAs($this->viewer())->get('/video-analysis')
+            ->assertOk()->assertSee('videoAnalysis(', false)->assertSee('Rating');
+
+        $data = $this->actingAs($this->viewer())->getJson('/video-analysis/data')->assertOk();
+        $rows = collect($data->json('rows'));
+        $reel = $rows->firstWhere('id', $this->reel->id);
+        $this->assertSame('Janet - Pregnancy cravings', $reel['t']);
+        $this->assertSame('skit', $reel['f']);
+        $this->assertSame(150, $reel['em']);
+        $this->assertSame('Gokul', $reel['e']);
+        $this->assertSame(18000, $reel['v']);
+        $this->assertSame('10k_50k', $reel['pb']);
+        $this->assertSame('2026-12-10', $data->json('today'));
+    }
+
+    public function test_the_data_is_revalidated_by_etag(): void
+    {
+        $viewer = $this->viewer();
+        $etag = $this->actingAs($viewer)->getJson('/video-analysis/data')->assertOk()->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+
+        $this->actingAs($viewer)->withHeaders(['If-None-Match' => $etag])->get('/video-analysis/data')->assertStatus(304);
     }
 
     public function test_only_posted_reels_and_no_money(): void
@@ -155,12 +174,10 @@ class VideoAnalysisTest extends TestCase
         $titles = VideoAnalysis::records()->pluck('title');
         $this->assertSame(['Janet - Pregnancy cravings', 'Janet - Rating 5 baby foods', 'Old long video'], $titles->sort()->values()->all());
 
-        $this->actingAs($this->viewer(money: true))->get('/video-analysis?range=all')
-            ->assertOk()
-            ->assertDontSee('Janet picture post')
-            ->assertDontSee('Janet YouTube upload')
-            ->assertDontSee('Invoiced per video')
-            ->assertDontSee('₹');
+        $body = $this->actingAs($this->viewer(money: true))->getJson('/video-analysis/data')->assertOk()->getContent();
+        foreach (['Janet picture post', 'Janet YouTube upload', 'Janet story', 'Janet ready reel', 'Janet scheduled reel', 'Janet delivered reel', 'invoiced', '₹'] as $absent) {
+            $this->assertStringNotContainsString($absent, $body);
+        }
     }
 
     public function test_csv_export_follows_the_filters(): void

@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Videos\VideoAnalysis;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -16,36 +16,65 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class VideoAnalysisController extends Controller
 {
-    public function index(Request $request): View
+    /** The page: a shell the browser fills from data(), so filtering never reloads. */
+    public function index(): View
     {
-        [$filters] = $this->filters($request);
-        $rows = VideoAnalysis::records($filters);
-        $group = array_key_exists((string) $request->query('group'), VideoAnalysis::GROUPS) ? (string) $request->query('group') : 'format';
-        $sort = (string) $request->query('sort', 'published_date');
-        $desc = $request->query('dir', 'desc') !== 'asc';
-
-        $sorted = VideoAnalysis::sort($rows, $sort, $desc);
-        $page = LengthAwarePaginator::resolveCurrentPage();
-        $records = new LengthAwarePaginator($sorted->forPage($page, 100)->values(), $sorted->count(), 100, $page, [
-            'path' => $request->url(),
-            'query' => $request->query(),
-        ]);
-
-        $summary = VideoAnalysis::summary($rows);
-        $all = VideoAnalysis::records();
-
         return view('video-analysis.index', [
-            'filters' => $filters,
-            'range' => (string) $request->query('range', '90'),
-            'group' => $group,
-            'sort' => $sort,
-            'desc' => $desc,
-            'records' => $records,
-            'summary' => $summary,
-            // Filter options from every video, so a filter never hides its own choices.
-            'clients' => $all->pluck('client')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values(),
-            'editors' => $all->filter(fn ($r) => $r['editor'])->groupBy('editor')->map(fn ($g) => $g->first()['editor_id'])->sortKeys(),
+            'labels' => [
+                'format' => VideoAnalysis::formats(),
+                'duration' => VideoAnalysis::DURATIONS,
+                'edit_time' => VideoAnalysis::EDIT_TIMES,
+                'performance' => VideoAnalysis::PERFORMANCE,
+            ],
         ]);
+    }
+
+    /**
+     * Every posted reel, compact, for the page to filter, group and chart in
+     * the browser. Revalidated by ETag, so a repeat visit costs a 304.
+     */
+    public function data(Request $request): JsonResponse
+    {
+        $rows = VideoAnalysis::records()->map(fn (array $r) => [
+            'id' => $r['id'],
+            't' => $r['title'],
+            'c' => $r['client'],
+            'f' => $r['format'],
+            'ff' => $r['format_from'],
+            'd' => $r['published_date'],
+            'sd' => $r['shoot_date'],
+            'dur' => $r['duration_seconds'],
+            'df' => $r['duration_from'],
+            'db' => $r['duration_bucket'],
+            'eb' => $r['edit_bucket'],
+            'pb' => $r['performance_bucket'],
+            'em' => $r['edit_minutes'],
+            'es' => $r['edit_started'],
+            'ef' => $r['edit_finished'],
+            'ed' => $r['edit_days'],
+            'sp' => $r['shoot_to_post_days'],
+            'e' => $r['editor'],
+            'h' => $r['helpers'],
+            'v' => $r['views'],
+            'r' => $r['reach'],
+            'l' => $r['likes'],
+            'cm' => $r['comments'],
+            'sh' => $r['shares'],
+            'sv' => $r['saves'],
+            'en' => $r['engagement'],
+            'w' => $r['avg_watch_seconds'],
+            'p' => $r['permalink'],
+        ])->values();
+
+        $body = json_encode(['rows' => $rows, 'today' => today()->toDateString()], JSON_UNESCAPED_UNICODE);
+        $etag = '"'.md5($body).'"';
+        $headers = ['ETag' => $etag, 'Cache-Control' => 'private, no-cache'];
+
+        if ($request->header('If-None-Match') === $etag) {
+            return new JsonResponse(null, 304, $headers);
+        }
+
+        return JsonResponse::fromJsonString($body, 200, $headers);
     }
 
     public function export(Request $request): StreamedResponse

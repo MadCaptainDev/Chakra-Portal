@@ -1229,6 +1229,7 @@ Route::middleware(['auth', 'module:timesheets,view'])->group(function () {
 Route::middleware(['auth', 'module:video-analysis,view'])->group(function () {
     Route::get('video-analysis', [\App\Http\Controllers\VideoAnalysisController::class, 'index'])->name('video-analysis.index');
     Route::get('video-analysis/export', [\App\Http\Controllers\VideoAnalysisController::class, 'export'])->name('video-analysis.export');
+    Route::get('video-analysis/data', [\App\Http\Controllers\VideoAnalysisController::class, 'data'])->name('video-analysis.data');
 });
 
 Route::middleware(['auth', 'module:insights,view'])->group(function () {
