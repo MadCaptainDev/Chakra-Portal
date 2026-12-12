@@ -48,6 +48,9 @@ class TodoUpdate extends Model
     /** Handed to another editor (note: from and to). */
     public const REASSIGNED = 'reassigned';
 
+    /** The editor confirmed reading the notes on the video. */
+    public const NOTES_SEEN = 'notes_seen';
+
     /** @var array<string, string> */
     public const ACTIONS = [
         self::CREATED => 'Added',
@@ -61,6 +64,7 @@ class TodoUpdate extends Model
         self::READY => 'Video ready',
         self::SCHEDULED => 'Scheduled',
         self::REASSIGNED => 'Reassigned',
+        self::NOTES_SEEN => 'Notes seen',
     ];
 
     /**

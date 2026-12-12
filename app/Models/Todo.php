@@ -126,7 +126,14 @@ class Todo extends Model
         'publish_at' => 'datetime',
         'scheduled_at' => 'datetime',
         'publish_reminded_at' => 'datetime',
+        'notes_seen_at' => 'datetime',
     ];
+
+    /** Who confirmed reading the notes on this video (see VideoNotes::seen). */
+    public function notesSeenBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'notes_seen_by_id');
+    }
 
     /** Whose job it is. The board is grouped by this. */
     public function user(): BelongsTo

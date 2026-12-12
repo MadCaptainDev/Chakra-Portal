@@ -123,7 +123,10 @@ for the top-bar widget. Everyone signed in can use it. **Who may do what:**
     "held": null,                   // the hold note while on hold
     "sent_back": null,              // the admin's note when a correction came back
     "next_on": null,                // "Tomorrow" when moved to another day
-    "corrections": [{ "id": 90, "title": "Logo cut at the end", "status": "waiting" }]
+    "corrections": [{ "id": 90, "title": "Logo cut at the end", "status": "waiting" }],
+    "notes": [{ "text": "Montages are in the Common Folder", "from": "shoot", "by": "Nitis", "at": "…", "shoot": "TPC shoot" }],
+    "notes_unseen": true,           // notes the editor has not confirmed reading (added 2026-12-12)
+    "notes_seen": null              // { "at", "label": "4:10 PM", "by": "Sanjai" } once confirmed
   }],
   "team_ready": [{
     "id": 77, "title": "Janet - 5 Scans", "client": "Janet", "editor": "Gokul",
@@ -149,7 +152,8 @@ next event).
 
 | `action` | Extra fields | Who |
 |---|---|---|
-| `start` | | the editor (also resumes from hold, or reopens a correction's video) |
+| `notes_seen` | | the editor: "I've seen the notes". A note added or changed later makes `notes_unseen` true again |
+| `start` | | the editor (also resumes from hold, or reopens a correction's video). **422** with `notes_unseen: true` while the video has unread notes — sent only to apps whose `X-Planner-Version` is 1.0.11 or later (and the web board); older apps and the mobile app are not stopped |
 | `hold` | `note` (why, ≤255) | the editor |
 | `done` | | the editor → under review. 422 while a correction is open |
 | `next` / `today` | | the editor: move to tomorrow / back to today |

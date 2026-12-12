@@ -63,6 +63,41 @@ class VideoNotes
         return array_values($notes);
     }
 
+    /**
+     * The notes as text, so a reading can be matched to them: a note added
+     * or changed after the editor said "seen" makes them unseen again.
+     *
+     * @param  list<array{text: string}>  $notes
+     */
+    public static function fingerprint(array $notes): ?string
+    {
+        return $notes === [] ? null : sha1(implode("\n\u{1F}", array_map(fn ($n) => trim((string) $n['text']), $notes)));
+    }
+
+    /** Notes are on this video and its editor has not confirmed reading these ones. */
+    public static function unseen(Todo $todo, ?array $notes = null): bool
+    {
+        $print = self::fingerprint($notes ?? self::forTodo($todo));
+
+        return $print !== null && $todo->notes_seen_hash !== $print;
+    }
+
+    /**
+     * Before starting, the editor must say they read the notes -- but only
+     * where the screen has the button: the web board (my.editing.*), and
+     * Chakra Planner from 1.0.11. Older apps and the mobile app have no
+     * button, so they are not stopped.
+     */
+    public static function startNeedsSeen(\Illuminate\Http\Request $request): bool
+    {
+        $version = (string) $request->header('X-Planner-Version');
+        if ($version !== '') {
+            return version_compare($version, '1.0.11', '>=');
+        }
+
+        return $request->routeIs('my.editing.*');
+    }
+
     /** @return Collection<int, ShootVideo> */
     private static function shootVideos(?int $contentItemId, string $title, ?\DateTimeInterface $near): Collection
     {

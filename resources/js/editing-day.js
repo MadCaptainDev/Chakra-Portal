@@ -257,7 +257,7 @@ export function editingDay({ cards, planner, hints, kinds, editors = [], me = nu
             this.run(`${card.id}${action}`, async () => {
                 const { card: fresh } = await post(urls.act.replace('__ID__', card.id), { action, ...extra });
                 this.put(fresh);
-                const said = { done: 'Sent for review.', ready: 'Video ready ✓', schedule: 'Scheduled ✓', unschedule: 'Unscheduled.', post: 'Posted ✓', deliver: 'Delivered ✓' }[action];
+                const said = { notes_seen: 'Notes marked as seen ✓', done: 'Sent for review.', ready: 'Video ready ✓', schedule: 'Scheduled ✓', unschedule: 'Unscheduled.', post: 'Posted ✓', deliver: 'Delivered ✓' }[action];
                 if (said) this.say(said);
             });
         },

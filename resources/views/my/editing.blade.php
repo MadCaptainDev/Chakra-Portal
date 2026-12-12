@@ -209,13 +209,29 @@
                                     <template x-if="card.working_minutes > 0 || card.status === 'started'"><span> · <span x-text="timer(card)"></span> worked</span></template>
                                 </p>
 
-                                {{-- Notes for the editor: from the shoot (per video) and the to-do. --}}
+                                {{-- Notes for the editor: from the shoot (per video) and the to-do. Read and confirmed before starting. --}}
                                 <template x-if="card.notes && card.notes.length > 0">
-                                    <ul class="mt-2 space-y-1 rounded-lg bg-amber-400/10 px-2 py-1.5 text-xs text-amber-100">
-                                        <template x-for="(n, i) in card.notes" :key="i">
-                                            <li><span class="font-semibold">📝 <span x-text="n.from === 'shoot' ? 'Shoot note' + (n.by ? ' (' + n.by + ')' : '') : 'Note'"></span>:</span> <span class="whitespace-pre-line" x-text="n.text"></span></li>
+                                    <div class="mt-2.5 rounded-xl px-3 py-2.5 ring-1" :class="card.notes_unseen ? 'bg-amber-400/15 ring-amber-400/60' : 'bg-amber-400/[0.07] ring-amber-400/20'" role="note" aria-label="Notes for the editor">
+                                        <p class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-300">
+                                            📝 Notes for the editor
+                                            <span x-show="card.notes_unseen" class="rounded-full bg-amber-400 px-1.5 py-px text-[10px] text-brand-900">Read first</span>
+                                        </p>
+                                        <ul class="mt-1.5 space-y-2">
+                                            <template x-for="(n, i) in card.notes" :key="i">
+                                                <li>
+                                                    <p class="whitespace-pre-line text-sm leading-snug text-amber-50" x-text="n.text"></p>
+                                                    <p class="mt-0.5 text-[11px] text-amber-200/60" x-text="n.from === 'shoot' ? ['From the shoot', n.shoot, n.by ? 'by ' + n.by : null].filter(Boolean).join(' · ') : 'Note on the to-do'"></p>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                        <template x-if="card.notes_unseen">
+                                            <button type="button" @click="act(card, 'notes_seen')" :disabled="!!busy[card.id + 'notes_seen']"
+                                                    class="mt-2.5 min-h-[44px] w-full rounded-lg bg-amber-400 px-3 text-sm font-bold text-brand-900 hover:bg-amber-300 disabled:opacity-50 sm:min-h-[34px] sm:text-xs">✓ I’ve seen the notes</button>
                                         </template>
-                                    </ul>
+                                        <template x-if="!card.notes_unseen && card.notes_seen">
+                                            <p class="mt-2 text-[11px] font-semibold text-emerald-300" x-text="'✓ Seen' + (card.notes_seen.by ? ' by ' + card.notes_seen.by : '') + ' · ' + card.notes_seen.label"></p>
+                                        </template>
+                                    </div>
                                 </template>
 
                                 <template x-if="card.sent_back">
@@ -289,12 +305,14 @@
 
                                 <div class="mt-3 flex flex-wrap gap-2 sm:mt-2.5 sm:gap-1.5">
                                     <template x-if="card.status === 'waiting'">
-                                        <button type="button" @click="act(card, 'start')" :disabled="!!busy[card.id + 'start']"
-                                                class="min-h-[44px] flex-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-brand-900 hover:bg-amber-300 disabled:opacity-50 sm:min-h-[32px] sm:flex-none sm:text-xs">▶ Start working</button>
+                                        <button type="button" @click="act(card, 'start')" :disabled="!!card.notes_unseen || !!busy[card.id + 'start']"
+                                                :title="card.notes_unseen ? 'Read the notes and tap I’ve seen the notes first' : ''"
+                                                class="min-h-[44px] flex-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-brand-900 hover:bg-amber-300 disabled:opacity-50 sm:min-h-[32px] sm:flex-none sm:text-xs" x-text="card.notes_unseen ? '🔒 Read the notes first' : '▶ Start working'"></button>
                                     </template>
                                     <template x-if="card.status === 'blocked'">
-                                        <button type="button" @click="act(card, 'start')" :disabled="!!busy[card.id + 'start']"
-                                                class="min-h-[44px] flex-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-brand-900 hover:bg-amber-300 disabled:opacity-50 sm:min-h-[32px] sm:flex-none sm:text-xs">▶ Resume</button>
+                                        <button type="button" @click="act(card, 'start')" :disabled="!!card.notes_unseen || !!busy[card.id + 'start']"
+                                                :title="card.notes_unseen ? 'Read the notes and tap I’ve seen the notes first' : ''"
+                                                class="min-h-[44px] flex-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-brand-900 hover:bg-amber-300 disabled:opacity-50 sm:min-h-[32px] sm:flex-none sm:text-xs" x-text="card.notes_unseen ? '🔒 Read the notes first' : '▶ Resume'"></button>
                                     </template>
                                     {{-- Upload the cut: it goes for review, and Gemini checks it. --}}
                                     <template x-if="card.review_upload && ['waiting', 'started', 'blocked', 'completed'].includes(card.status) && !card.posted_at">

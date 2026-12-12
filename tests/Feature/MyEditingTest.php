@@ -267,4 +267,59 @@ class MyEditingTest extends TestCase
 
         $this->actingAs($this->sanjai)->getJson(route('my.editing.board'))->assertOk()->assertJsonCount(2, 'cards.0.notes');
     }
+
+    private function cardWithShootNote(string $note = 'Montages are in the Common Folder'): Todo
+    {
+        $item = $this->plannerItem();
+        $shoot = \App\Models\Shoot::create(['title' => 'TPC shoot', 'starts_at' => now()->subDay(), 'status' => \App\Models\Shoot::STATUS_CONFIRMED]);
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $this->sanjai->id, 'name' => $item->title, 'notes' => $note, 'position' => 1]);
+        $id = $this->actingAs($this->sanjai)->postJson(route('my.editing.store'), ['content_item_id' => $item->id])->assertOk()
+            ->assertJsonPath('card.notes_unseen', true)->assertJsonPath('card.notes_seen', null)->json('card.id');
+
+        return Todo::findOrFail($id);
+    }
+
+    public function test_start_waits_until_the_editor_has_seen_the_notes(): void
+    {
+        $todo = $this->cardWithShootNote();
+
+        $this->act($todo, 'start')->assertStatus(422)->assertJsonPath('notes_unseen', true);
+        $this->assertSame(Todo::STATUS_WAITING, $todo->fresh()->status);
+
+        $this->act($todo, 'notes_seen')->assertOk()
+            ->assertJsonPath('card.notes_unseen', false)
+            ->assertJsonPath('card.notes_seen.by', 'Sanjai');
+        $this->assertDatabaseHas('todo_updates', ['todo_id' => $todo->id, 'action' => \App\Models\TodoUpdate::NOTES_SEEN, 'user_id' => $this->sanjai->id]);
+
+        $this->act($todo, 'start')->assertOk()->assertJsonPath('card.status', Todo::STATUS_STARTED);
+    }
+
+    public function test_a_note_added_after_seeing_has_to_be_read_again(): void
+    {
+        $todo = $this->cardWithShootNote();
+        $this->act($todo, 'notes_seen')->assertOk();
+
+        \App\Models\ShootVideo::query()->update(['notes' => 'Montages are in the Common Folder. Use the slow ones.']);
+
+        $this->actingAs($this->sanjai)->getJson(route('my.editing.board'))->assertOk()
+            ->assertJsonPath('cards.0.notes_unseen', true)->assertJsonPath('cards.0.notes_seen', null);
+        $this->act($todo, 'start')->assertStatus(422);
+    }
+
+    public function test_a_video_without_notes_starts_as_before(): void
+    {
+        $todo = Todo::findOrFail($this->actingAs($this->sanjai)->postJson(route('my.editing.store'), ['title' => 'SVA - Skirt'])->assertOk()
+            ->assertJsonPath('card.notes_unseen', false)->json('card.id'));
+
+        $this->act($todo, 'start')->assertOk();
+    }
+
+    public function test_only_apps_with_the_seen_button_are_stopped(): void
+    {
+        $this->assertTrue(\App\Support\VideoNotes::startNeedsSeen(tap(\Illuminate\Http\Request::create('/x'), fn ($r) => $r->headers->set('X-Planner-Version', '1.0.11'))));
+        $this->assertTrue(\App\Support\VideoNotes::startNeedsSeen(tap(\Illuminate\Http\Request::create('/x'), fn ($r) => $r->headers->set('X-Planner-Version', '1.2.0'))));
+        $this->assertFalse(\App\Support\VideoNotes::startNeedsSeen(tap(\Illuminate\Http\Request::create('/x'), fn ($r) => $r->headers->set('X-Planner-Version', '1.0.10'))));
+        // The mobile app (no header, not the web board) is not stopped either.
+        $this->assertFalse(\App\Support\VideoNotes::startNeedsSeen(\Illuminate\Http\Request::create('/api/mobile/editing/1/act', 'POST')));
+    }
 }

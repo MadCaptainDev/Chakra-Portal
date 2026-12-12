@@ -145,7 +145,7 @@ class EditingController extends Controller
             default => $this->authorise($todo, $user),
         };
         $data = $request->validate([
-            'action' => ['required', 'in:start,done,reopen,ready,schedule,unschedule,post,deliver,unpost,kind,hold,next,today,remove,reassign,youtube,unyoutube,youtube_skip,youtube_unskip'],
+            'action' => ['required', 'in:notes_seen,start,done,reopen,ready,schedule,unschedule,post,deliver,unpost,kind,hold,next,today,remove,reassign,youtube,unyoutube,youtube_skip,youtube_unskip'],
             'user_id' => ['required_if:action,reassign', 'nullable', 'integer'],
             'kind' => ['nullable', 'in:'.implode(',', array_keys(Todo::KINDS))],
             'post_url' => ['nullable', 'url', 'max:500'],
@@ -237,6 +237,18 @@ class EditingController extends Controller
             return $this->reassign($todo, $user, (int) $data['user_id']);
         }
 
+        // "I've seen the notes": the editor confirms reading these notes. A note
+        // added or changed later shows as unseen again (VideoNotes::fingerprint).
+        if ($data['action'] === 'notes_seen') {
+            $print = \App\Support\VideoNotes::fingerprint(\App\Support\VideoNotes::forTodo($todo));
+            if ($print !== null && $todo->notes_seen_hash !== $print) {
+                $todo->forceFill(['notes_seen_hash' => $print, 'notes_seen_at' => now(), 'notes_seen_by_id' => $user->id])->save();
+                TodoUpdate::record($todo, $user, TodoUpdate::NOTES_SEEN);
+            }
+
+            return response()->json(['card' => $this->card($todo->fresh()->load('corrections', 'updates', 'contentItem'))]);
+        }
+
         switch ($data['action']) {
             case 'schedule':
                 // Scheduled on Instagram/YouTube for its time: no reminder, and
@@ -256,6 +268,11 @@ class EditingController extends Controller
                 }
                 break;
             case 'start':
+                if (! $todo->parent_id && $todo->status !== Todo::STATUS_STARTED
+                    && \App\Support\VideoNotes::startNeedsSeen($request)
+                    && \App\Support\VideoNotes::unseen($todo)) {
+                    return response()->json(['message' => 'Read the notes for this video and tap “I’ve seen the notes” first.', 'notes_unseen' => true], 422);
+                }
                 if ($todo->status !== Todo::STATUS_STARTED) {
                     $todo->moveTo(Todo::STATUS_STARTED, $user);
                 }
@@ -586,7 +603,12 @@ class EditingController extends Controller
             'held' => $t->status === Todo::STATUS_BLOCKED ? (string) $t->updates->last(fn ($u) => $u->to_status === Todo::STATUS_BLOCKED)?->note : null,
             'next_on' => $this->nextOn($t),
             // What the crew wrote against this video on the shoot, and the to-do's own notes: the editor must see them.
-            'notes' => \App\Support\VideoNotes::forTodo($t),
+            'notes' => $notes = \App\Support\VideoNotes::forTodo($t),
+            // Start waits until the editor says they read them (a corrections' branch never does).
+            'notes_unseen' => ! $t->parent_id && \App\Support\VideoNotes::unseen($t, $notes),
+            'notes_seen' => $t->notes_seen_at && ! \App\Support\VideoNotes::unseen($t, $notes) && $notes !== []
+                ? ['at' => $t->notes_seen_at->toIso8601String(), 'label' => $t->notes_seen_at->isToday() ? $t->notes_seen_at->format('g:i A') : $t->notes_seen_at->format('D j M, g:i A'), 'by' => $t->notesSeenBy?->name]
+                : null,
             'corrections' => $t->corrections->map(fn (Todo $c) => ['id' => $c->id, 'title' => $c->title, 'status' => $c->status])->values()->all(),
         ] + self::visuals($t);
     }
