@@ -106,16 +106,19 @@ export function videoReview(urls, initial) {
         holdTimer: null,
         done: null,            // 'approved' | 'changes' after a verdict, for the animation
         rec: { target: null, state: 'idle', secs: 0, live: [], url: null, peaks: [] }, // a voice note being made
+        compare: false,        // v2 on: the version before playing in the corner
         vp: { id: null, t: 0, playing: false },  // the voice note playing
 
         init() {
             const v = this.$refs.video;
             if (v) {
-                v.addEventListener('timeupdate', () => { if (!this.dragging) this.t = v.currentTime; });
+                v.addEventListener('timeupdate', () => { if (!this.dragging) this.t = v.currentTime; this.syncPrev(); });
+                v.addEventListener('seeked', () => this.syncPrev(true));
+                v.addEventListener('ratechange', () => this.syncPrev(true));
                 v.addEventListener('loadedmetadata', () => { this.duration = v.duration || this.duration; });
                 v.addEventListener('progress', () => { try { this.buffered = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0; } catch { /* */ } });
-                v.addEventListener('play', () => { this.playing = true; });
-                v.addEventListener('pause', () => { this.playing = false; });
+                v.addEventListener('play', () => { this.playing = true; this.syncPrev(true); });
+                v.addEventListener('pause', () => { this.playing = false; this.syncPrev(true); });
                 v.addEventListener('ended', () => { this.playing = false; });
             }
             this.$watch('body', (b) => { try { b ? localStorage.setItem(draftKey, b) : localStorage.removeItem(draftKey); } catch { /* */ } });
@@ -495,6 +498,22 @@ export function videoReview(urls, initial) {
                 delete this.pendingDelete[c.id];
                 this.s.comments = keep;
             });
+        },
+        /** The change asked on an earlier version at this moment (a little before to a few seconds after). */
+        get fixHere() {
+            const t = this.t;
+            return (this.s.previous_changes || []).find((f) => f.at != null && t >= f.at - 1 && t <= f.at + 4) || null;
+        },
+        /** Keep the earlier version (compare) on the same moment, playing or paused with this one. */
+        syncPrev(hard = false) {
+            if (!this.compare) return;
+            const p = this.$root.querySelector('video[data-prev]');
+            const v = this.$refs.video;
+            if (!p || !v) return;
+            if (hard || Math.abs(p.currentTime - v.currentTime) > 0.35) { try { p.currentTime = v.currentTime; } catch { /* not loaded yet */ } }
+            p.playbackRate = v.playbackRate;
+            if (v.paused && !p.paused) p.pause();
+            if (!v.paused && p.paused) p.play().catch(() => {});
         },
         /** Changes from the last version nobody has marked Fixed or Not fixed yet. */
         get fixesLeft() { return (this.s.previous_changes || []).filter((f) => !f.state).length; },

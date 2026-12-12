@@ -438,6 +438,17 @@ class VideoReviewTest extends TestCase
         $this->get(route('reviews.index', ['view' => 'publish']))->assertOk()->assertSee('No publishing date');
     }
 
+    public function test_the_publishing_date_shows_on_the_tile_and_the_review_page(): void
+    {
+        $this->uploadAs($this->editor)->assertCreated();
+        $this->card->forceFill(['publish_at' => now()->addDays(3)->setTime(18, 30)])->save();
+        $label = now()->addDays(3)->format('D j M').' 6:30 PM';
+
+        $this->actingAs($this->admin)->get(route('reviews.index'))->assertOk()->assertSee('Publishes '.$label);
+        $this->get(route('reviews.show', ReviewVideo::first()))->assertOk()->assertSee('Publishes '.$label);
+        $this->getJson(route('reviews.live', ReviewVideo::first()))->assertJsonPath('publish', $label);
+    }
+
     public function test_one_approver_who_is_not_on_the_list_does_not_complete_it(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
@@ -561,7 +572,10 @@ class VideoReviewTest extends TestCase
             ->assertJsonCount(2, 'previous_changes')
             ->assertJsonPath('previous_changes.0.body', 'Logo too small')
             ->assertJsonPath('previous_changes.0.editor_done', true)
-            ->assertJsonPath('previous_changes.0.state', null);
+            ->assertJsonPath('previous_changes.0.state', null)
+            // v1 plays alongside, to see what changed.
+            ->assertJsonPath('previous.version', 1)->assertJsonPath('previous.url', route('reviews.file', $v1));
+        $this->getJson(route('reviews.live', $v1))->assertJsonPath('previous', null);
 
         $logo = ReviewComment::where('body', 'Logo too small')->first();
         $dark = ReviewComment::where('body', 'Too dark')->first();

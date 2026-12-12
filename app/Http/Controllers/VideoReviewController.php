@@ -63,7 +63,7 @@ class VideoReviewController extends Controller
         $month = rescue(fn () => \Illuminate\Support\Carbon::createFromFormat('Y-m', (string) $request->query('month', now()->format('Y-m')))->startOfMonth(), now()->startOfMonth(), false);
         $monthVideos = ReviewVideo::query()
             ->whereBetween('created_at', [$month, $month->copy()->endOfMonth()])
-            ->with(['todo.user:id,name,avatar_path', 'todo.contentItem:id,venture', 'uploadedBy:id,name', 'approvals.user:id,name,avatar_path', 'approvals.byUser:id,name'])
+            ->with(['todo.user:id,name,avatar_path', 'todo.contentItem:id,venture,published_date', 'uploadedBy:id,name', 'approvals.user:id,name,avatar_path', 'approvals.byUser:id,name'])
             ->withCount(['comments as open_comments' => fn ($q) => $q->whereNull('resolved_at')])
             ->orderBy('created_at')->get()
             ->filter(fn (ReviewVideo $v) => $v->todo && $v->reviewableBy($user))
@@ -819,6 +819,9 @@ class VideoReviewController extends Controller
                     'url' => route('reviews.show', $v), 'current' => $v->id === $video->id,
                 ])->values()->all(),
             'previous_changes' => $this->previousChanges($video),
+            // The version before, to play alongside this one and see what changed.
+            'previous' => $this->previousCut($video),
+            'publish' => $video->publishLabel(),
             // Only the first version gets the AI check; later ones are checked
             // against previous_changes.
             'ai_applies' => $video->version === 1 && ! $video->isImages(),
@@ -899,6 +902,19 @@ class VideoReviewController extends Controller
                     'checked_at' => $c->fix_checked_at?->format('j M, g:i A'),
                 ];
             })->values()->all();
+    }
+
+    /** @return array{id: int, version: int, url: string}|null */
+    private function previousCut(ReviewVideo $video): ?array
+    {
+        if ($video->isImages()) {
+            return null;
+        }
+        $prev = ReviewVideo::query()->where('todo_id', $video->todo_id)->where('version', '<', $video->version)->orderByDesc('version')->first();
+
+        return $prev && ! $prev->isImages() && $prev->hasFile()
+            ? ['id' => $prev->id, 'version' => $prev->version, 'url' => route('reviews.file', $prev)]
+            : null;
     }
 
     private function isLatest(ReviewVideo $video): bool

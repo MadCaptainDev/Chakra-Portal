@@ -158,6 +158,24 @@ class ReviewVideo extends Model
         return $may && ($user->id !== $editor->id || $user->isAdmin());
     }
 
+    /**
+     * When the video goes out: the time set when it was made Video ready,
+     * else the planner's publishing date. "Today 6:00 PM", "Tue 15 Dec".
+     */
+    public function publishLabel(): ?string
+    {
+        $card = $this->todo;
+        if (! $card) {
+            return null;
+        }
+        if ($at = $card->publish_at) {
+            return ($at->isToday() ? 'Today ' : ($at->isTomorrow() ? 'Tomorrow ' : $at->format('D j M '))).$at->format('g:i A');
+        }
+        $d = $card->contentItem?->published_date;
+
+        return $d ? ($d->isToday() ? 'Today' : ($d->isTomorrow() ? 'Tomorrow' : $d->format('D j M'))) : null;
+    }
+
     public function statusLabel(): string
     {
         return self::STATUSES[$this->status] ?? ucfirst((string) $this->status);

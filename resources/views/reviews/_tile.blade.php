@@ -12,6 +12,9 @@
     <span class="min-w-0 flex-1">
         <span class="block truncate text-[11px] text-brand-100/50">{{ $v->todo->contentItem?->venture ?? $v->todo->venture ?? 'Video' }} · {{ $v->todo->user?->name }}</span>
         <span class="mt-0.5 block line-clamp-2 text-sm font-semibold leading-snug text-white group-hover:text-brand-200">{{ $v->todo->title }}</span>
+        @if ($pub = $v->publishLabel())
+            <span class="mt-1 inline-flex items-center gap-1 rounded bg-sky-400/15 px-1.5 py-0.5 text-[11px] font-semibold text-sky-200" title="Publishing date">🚀 Publishes {{ $pub }}</span>
+        @endif
         <span class="mt-1.5 flex flex-wrap gap-1 text-[10.5px]">
             @if (count($v->day_versions ?? []) > 1)
                 <span class="rounded bg-white/10 px-1.5 py-0.5 text-brand-100/80" title="Versions uploaded that day">{{ collect($v->day_versions)->map(fn ($n) => 'v'.$n)->implode(' → ') }}</span>

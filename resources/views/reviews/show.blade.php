@@ -41,6 +41,7 @@
             <div class="min-w-0 flex-1">
                 <p class="truncate text-xs text-brand-100/55">
                     {{ $card->contentItem?->venture ?? $card->venture ?? 'Video' }} · {{ $card->user?->name }} · v{{ $video->version }}
+                    @if ($pub = $video->publishLabel()) · <span class="font-semibold text-sky-200">🚀 Publishes {{ $pub }}</span>@endif
                     · {{ $video->created_at->format('j M, g:i A') }}
                 </p>
                 <h1 class="truncate text-xl font-extrabold tracking-tight text-white sm:text-2xl"><a href="{{ route('videos.card', $card) }}" class="hover:underline" title="The whole story of this video">{{ $card->title }}</a></h1>
@@ -177,6 +178,47 @@
                             💬 <span class="hidden sm:inline">Comment at</span> <span class="font-mono" x-text="clock(t)"></span>
                         </button>
 
+                        {{-- v2 on: the version before, small in the corner, playing in step --}}
+                        <template x-if="s.previous">
+                            <button type="button" @click.stop="compare = !compare"
+                                    class="absolute left-3 top-3 flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-lg transition"
+                                    :class="compare ? 'bg-sky-300 text-brand-900' : 'bg-black/55 text-white hover:bg-black/75'"
+                                    :title="'Play v' + s.previous.version + ' beside this one, at the same moment'">
+                                ⇆ <span x-text="compare ? 'Hide v' + s.previous.version : 'Compare with v' + s.previous.version"></span>
+                            </button>
+                        </template>
+                        <template x-if="s.previous && compare">
+                            <div class="absolute bottom-16 left-3 w-[34%] max-w-[260px] overflow-hidden rounded-xl bg-black shadow-2xl ring-2 ring-sky-300" @click.stop>
+                                <video data-prev :src="s.previous.url" muted playsinline preload="auto" class="block w-full" x-init="$nextTick(() => syncPrev(true))"></video>
+                                <span class="absolute left-1.5 top-1.5 rounded bg-sky-300 px-1.5 py-0.5 text-[10px] font-black text-brand-900" x-text="'v' + s.previous.version + ' (before)'"></span>
+                            </div>
+                        </template>
+
+                        {{-- v2 on: at the moment a change was asked on the last version, say so on the picture --}}
+                        <template x-if="fixHere">
+                            <div class="absolute inset-x-3 top-16 mx-auto max-w-md rounded-2xl bg-brand-900/90 p-3 text-left shadow-2xl ring-2 backdrop-blur"
+                                 :class="fixHere.state === 'confirmed' ? 'ring-emerald-400' : (fixHere.state === 'not_fixed' ? 'ring-red-400' : 'ring-amber-300')" @click.stop x-transition.opacity>
+                                <p class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+                                    <span class="rounded bg-amber-300 px-1.5 py-0.5 font-black text-brand-900" x-text="'Change asked on v' + fixHere.version"></span>
+                                    <span class="font-mono" x-text="fixHere.stamp"></span>
+                                    <span class="text-brand-100/55" x-text="'· ' + fixHere.by"></span>
+                                    <span :class="fixHere.editor_done ? 'text-sky-200' : 'text-amber-200'" x-text="fixHere.editor_done ? '· Editor: fixed' : '· Editor: not marked fixed'"></span>
+                                </p>
+                                <p class="mt-1 text-sm font-semibold text-white" x-text="fixHere.body"></p>
+                                <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <template x-if="s.can_review && !fixHere.state">
+                                        <div class="flex gap-1.5">
+                                            <button type="button" @click="checkFix(fixHere, 'confirmed')" class="{{ $btn }} h-9 bg-emerald-400 px-3 text-xs text-brand-900">✓ Fixed</button>
+                                            <button type="button" @click="checkFix(fixHere, 'not_fixed')" class="{{ $btn }} h-9 bg-red-400 px-3 text-xs text-brand-900">✗ Not fixed</button>
+                                        </div>
+                                    </template>
+                                    <span x-show="!!fixHere.state" class="text-xs font-semibold" :class="fixHere.state === 'confirmed' ? 'text-emerald-300' : 'text-red-300'"
+                                          x-text="(fixHere.state === 'confirmed' ? '✓ Confirmed by ' : '✗ Not fixed, said ') + fixHere.checked_by"></span>
+                                    <button type="button" x-show="s.previous && !compare" @click="compare = true" class="ml-auto text-xs font-semibold text-sky-200 underline underline-offset-2">See v<span x-text="s.previous ? s.previous.version : ''"></span> here</button>
+                                </div>
+                            </div>
+                        </template>
+
                         {{-- After a verdict --}}
                         <template x-if="done">
                             <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
@@ -228,6 +270,13 @@
                                 <button type="button" @pointerdown.stop @click.stop="jump(i.at); tab = 'ai'"
                                         class="absolute bottom-0 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] transition hover:scale-150" :class="i.severity === 'high' ? 'bg-red-400' : 'bg-amber-300'"
                                         :style="`left:${pos(i.at)}`" :title="'AI ' + clock(i.at) + ': ' + i.note"></button>
+                            </template>
+                            {{-- Changes asked on the last version (below): amber to check, green fixed, red not fixed --}}
+                            <template x-for="f in (s.previous_changes || []).filter((f) => f.at != null)" :key="'pc' + f.id">
+                                <button type="button" @pointerdown.stop @click.stop="jump(f.at)"
+                                        class="absolute bottom-0 h-3.5 w-1.5 -translate-x-1/2 rounded-sm transition hover:scale-150"
+                                        :class="f.state === 'confirmed' ? 'bg-emerald-400' : (f.state === 'not_fixed' ? 'bg-red-400' : 'bg-amber-300')"
+                                        :style="`left:${pos(f.at)}`" :title="'Change asked on v' + f.version + ' at ' + f.stamp + ': ' + f.body"></button>
                             </template>
                             {{-- Others' playheads --}}
                             <template x-for="w in s.watching.filter((w) => w.at != null)" :key="'w' + w.id">
