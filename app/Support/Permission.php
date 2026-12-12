@@ -89,8 +89,8 @@ class Permission
         ],
         /*
          * Video Analysis: every planner video by format, duration, edit time,
-         * performance and editor (VideoAnalysis). Read-only. Money (invoiced
-         * per video) appears only for User::canSeeMoney().
+         * performance and editor (VideoAnalysis). Read-only, reels and
+         * stories only, and no money.
          */
         'video-analysis' => [
             'label' => 'Video Analysis',

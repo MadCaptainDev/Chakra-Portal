@@ -61,9 +61,13 @@ class VideoAnalysisTest extends TestCase
         }
         $this->reel->forceFill(['social_media_item_id' => $media])->save();
 
-        // A story nobody logged time on, and a YouTube video from long ago.
+        // A story nobody logged time on, and a reel from long ago planned in the Post planner.
         ContentItem::factory()->create(['source' => 'story', 'title' => 'Janet story', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-06', 'editor' => null]);
-        ContentItem::factory()->create(['source' => 'youtube', 'title' => 'Old long video', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2025-01-06']);
+        ContentItem::factory()->create(['source' => 'post', 'post_type' => 'Reel', 'title' => 'Old long video', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2025-01-06']);
+
+        // Left out on purpose: picture posts and the YouTube planner.
+        ContentItem::factory()->create(['source' => 'post', 'post_type' => 'Carousel', 'title' => 'Janet picture post', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-07']);
+        ContentItem::factory()->create(['source' => 'youtube', 'title' => 'Janet YouTube upload', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-08']);
     }
 
     protected function tearDown(): void
@@ -120,7 +124,8 @@ class VideoAnalysisTest extends TestCase
         $this->assertCount(1, VideoAnalysis::records(['editor' => 'gokul']));
         $this->assertCount(1, VideoAnalysis::records(['performance' => '10k_50k']));
         $this->assertCount(2, VideoAnalysis::records(['edit_time' => 'none']));
-        $this->assertCount(1, VideoAnalysis::records(['source' => ['youtube']]));
+        $this->assertCount(1, VideoAnalysis::records(['source' => ['post']]));
+        $this->assertSame('reel', VideoAnalysis::records(['source' => ['post']])->first()['format']);
     }
 
     public function test_the_page_needs_the_permission_and_shows_records(): void
@@ -135,20 +140,28 @@ class VideoAnalysisTest extends TestCase
             ->assertDontSee('Invoiced per video');
     }
 
-    public function test_money_only_for_people_who_may_see_it(): void
+    public function test_no_picture_posts_no_youtube_and_no_money(): void
     {
-        $this->actingAs($this->viewer(money: true))->get('/video-analysis?range=30')
-            ->assertOk()->assertSee('Invoiced per video');
+        $titles = VideoAnalysis::records()->pluck('title');
+        $this->assertNotContains('Janet picture post', $titles);
+        $this->assertNotContains('Janet YouTube upload', $titles);
+
+        $this->actingAs($this->viewer(money: true))->get('/video-analysis?range=all')
+            ->assertOk()
+            ->assertDontSee('Janet picture post')
+            ->assertDontSee('Janet YouTube upload')
+            ->assertDontSee('Invoiced per video')
+            ->assertDontSee('₹');
     }
 
     public function test_csv_export_follows_the_filters(): void
     {
-        $csv = $this->actingAs($this->viewer())->get('/video-analysis/export?range=all&format=reel')
+        $csv = $this->actingAs($this->viewer())->get('/video-analysis/export?range=all&format=story')
             ->assertOk()->streamedContent();
 
         $this->assertStringContainsString('Edit minutes', $csv);
-        $this->assertStringContainsString('Janet - Pregnancy cravings', $csv);
-        $this->assertStringNotContainsString('Old long video', $csv);
+        $this->assertStringContainsString('Janet story', $csv);
+        $this->assertStringNotContainsString('Janet - Pregnancy cravings', $csv);
     }
 
     public function test_the_sidebar_lists_it_for_people_with_the_permission(): void

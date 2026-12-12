@@ -7,7 +7,6 @@ use App\Models\TimesheetEntry;
 use App\Models\Todo;
 use App\Models\TodoUpdate;
 use App\Models\User;
-use App\Services\Insights\EffortVersusRevenue;
 use App\Support\CompletedVideos;
 use App\Support\TimesheetVenture;
 use Illuminate\Support\Carbon;
@@ -15,7 +14,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Every Chakra Planner video as one record, so it can be cut five ways:
+ * Every Chakra Planner video (reels, wherever planned, and stories -- no picture
+ * posts, no YouTube) as one record, so it can be cut five ways:
  * format, duration, edit timing, performance and editor.
  *
  * Shared by the Video Analysis page (/video-analysis) and the
@@ -39,7 +39,8 @@ use Illuminate\Support\Facades\DB;
  */
 class VideoAnalysis
 {
-    public const FORMATS = ['reel' => 'Reel', 'post' => 'Post', 'carousel' => 'Carousel', 'story' => 'Story', 'youtube' => 'YouTube'];
+    /** Videos only: picture posts and the YouTube planner are left out (the user's call, 2026-12-12). */
+    public const FORMATS = ['reel' => 'Reel', 'story' => 'Story'];
 
     public const DURATIONS = ['under_15' => 'Under 15s', '15_30' => '15–30s', '30_60' => '30–60s', '60_90' => '60–90s', 'over_90' => 'Over 90s', 'unknown' => 'No length'];
 
@@ -145,27 +146,6 @@ class VideoAnalysis
     }
 
     /**
-     * What each client was invoiced in the period, and that over its videos.
-     * Money: only call this for User::canSeeMoney().
-     *
-     * @param  Collection<int, array<string, mixed>>  $rows
-     * @return list<array<string, mixed>>
-     */
-    public static function money(Collection $rows, Carbon $from, Carbon $to): array
-    {
-        $byClient = $rows->groupBy(fn ($r) => (string) $r['client_id'])->map->count();
-
-        return EffortVersusRevenue::between($from, $to)['rows']
-            ->filter(fn ($row) => $row['invoiced'] > 0 || $byClient->has((string) $row['client_id']))
-            ->map(fn ($row) => [
-                'client' => $row['name'],
-                'videos' => (int) ($byClient[(string) $row['client_id']] ?? 0),
-                'invoiced' => round((float) $row['invoiced']),
-                'per_video' => ($n = (int) ($byClient[(string) $row['client_id']] ?? 0)) > 0 ? round($row['invoiced'] / $n) : null,
-            ])->sortByDesc('invoiced')->values()->all();
-    }
-
-    /**
      * @param  Collection<int, array<string, mixed>>  $rows
      * @return Collection<int, array<string, mixed>>
      */
@@ -182,7 +162,7 @@ class VideoAnalysis
     }
 
     /** @return list<string> */
-    public static function csvHeader(bool $money = false): array
+    public static function csvHeader(): array
     {
         return ['ID', 'Title', 'Client', 'Planner', 'Format', 'Post type', 'Card kind', 'Status', 'Publish date', 'Shoot date',
             'Duration (s)', 'Duration from', 'Duration bucket', 'Edit minutes', 'Edit time bucket', 'Edit started', 'Edit finished',
@@ -261,7 +241,7 @@ class VideoAnalysis
         }
         $labels = collect(config('notion.databases', []))->map(fn ($d, $k) => $d['label'] ?? ucfirst($k));
 
-        $items = DB::table('content_items')->whereNull('notion_missing_since')
+        $items = DB::table('content_items')->whereNull('notion_missing_since')->whereIn('content_items.source', ['reel', 'post', 'story'])
             ->leftJoin('notion_shoots', 'notion_shoots.id', '=', 'content_items.notion_shoot_id')
             ->get(['content_items.id', 'content_items.source', 'content_items.title', 'content_items.venture', 'content_items.status',
                 'content_items.published_date', 'content_items.shoot_date', 'content_items.editor', 'content_items.post_type',
@@ -396,14 +376,15 @@ class VideoAnalysis
 
             // ── Format ──
             $kind = $mine->first()?->kind;
+            // A Post-planner row is a video only when typed Reel; pictures are dropped below.
             $format = match (true) {
-                $i->source === 'youtube' => 'youtube',
                 $i->source === 'story' => 'story',
-                $i->source === 'reel' => 'reel',
-                $i->post_type === 'Reel' => 'reel',
-                in_array(mb_strtolower((string) $i->post_type), ['carousel', 'carousal'], true) || ($post && $post->media_type === 'CAROUSEL_ALBUM') => 'carousel',
-                default => 'post',
+                $i->source === 'reel', $i->post_type === 'Reel' => 'reel',
+                default => null,
             };
+            if ($format === null) {
+                return null;
+            }
 
             // ── Dates ──
             $postedCard = $mine->pluck('posted_at')->filter()->min();
@@ -453,7 +434,7 @@ class VideoAnalysis
                 'permalink' => $post?->permalink,
                 'planner_url' => '/planner?item='.$i->id,
             ];
-        })->values();
+        })->filter()->values();
     }
 
     private static function durationBucket(?float $s): string

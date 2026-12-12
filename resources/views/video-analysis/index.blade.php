@@ -26,7 +26,7 @@
 <x-app-layout title="Video Analysis">
     <x-slot name="header">
         <x-page-header title="Video Analysis"
-                       subtitle="Every Chakra Planner video by format, length, edit time, performance and editor." />
+                       subtitle="Every reel and story in Chakra Planner by format, length, edit time, performance and editor." />
     </x-slot>
 
     <div class="space-y-5">
@@ -157,30 +157,6 @@
                 </div>
             @endif
         </x-card>
-
-        @if ($money)
-            {{-- Only for people who may see money (User::canSeeMoney). --}}
-            <x-card padding="md">
-                <x-section-heading title="Invoiced per video" subtitle="What each client was invoiced in this period, over its videos here. Money is shown only to admins and accounts." />
-                <div class="-mx-4 overflow-x-auto sm:mx-0">
-                    <table class="w-full min-w-[32rem] text-sm">
-                        <thead><tr class="border-b border-white/10 text-[11px] uppercase tracking-wider text-brand-100/50">
-                            <th class="px-4 py-2 text-left font-semibold sm:px-2">Client</th><th class="px-2 py-2 text-right font-semibold">Videos</th><th class="px-2 py-2 text-right font-semibold">Invoiced</th><th class="px-2 py-2 text-right font-semibold">Per video</th>
-                        </tr></thead>
-                        <tbody>
-                            @foreach ($money as $m)
-                                <tr class="border-b border-white/5">
-                                    <td class="px-4 py-2 text-white sm:px-2">{{ $m['client'] }}</td>
-                                    <td class="px-2 py-2 text-right tabular-nums text-brand-100/80">{{ $m['videos'] }}</td>
-                                    <td class="px-2 py-2 text-right tabular-nums text-white">₹{{ number_format($m['invoiced']) }}</td>
-                                    <td class="px-2 py-2 text-right tabular-nums text-brand-200">{{ $m['per_video'] !== null ? '₹'.number_format($m['per_video']) : '—' }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-        @endif
 
         {{-- ——— Records ——— --}}
         <x-card padding="none" id="records">

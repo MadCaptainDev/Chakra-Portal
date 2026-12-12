@@ -18,7 +18,7 @@ class VideoAnalysisController extends Controller
 {
     public function index(Request $request): View
     {
-        [$filters, $from, $to] = $this->filters($request);
+        [$filters] = $this->filters($request);
         $rows = VideoAnalysis::records($filters);
         $group = array_key_exists((string) $request->query('group'), VideoAnalysis::GROUPS) ? (string) $request->query('group') : 'format';
         $sort = (string) $request->query('sort', 'published_date');
@@ -46,7 +46,6 @@ class VideoAnalysisController extends Controller
             'clients' => $all->pluck('client')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'editors' => $all->filter(fn ($r) => $r['editor'])->groupBy('editor')->map(fn ($g) => $g->first()['editor_id'])->sortKeys(),
             'statuses' => $all->pluck('status')->filter()->unique()->sort()->values(),
-            'money' => $request->user()->canSeeMoney() && $from && $to ? VideoAnalysis::money($rows, $from, $to) : null,
         ]);
     }
 

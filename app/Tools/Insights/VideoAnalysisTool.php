@@ -7,7 +7,6 @@ use App\Services\Videos\VideoAnalysis;
 use App\Tools\ClientResolver;
 use App\Tools\Tool;
 use App\Tools\ToolException;
-use Illuminate\Support\Carbon;
 
 /**
  * The Video Analysis page as a tool: the same records and segments
@@ -32,14 +31,14 @@ class VideoAnalysisTool extends Tool
 
     public function description(): string
     {
-        return 'Every Chakra Planner video (Reel, Post, Story and YouTube planners) as records, with totals and '
+        return 'Every Chakra Planner reel and story (Reel planner, Post-planner rows typed Reel, Story planner) as records, with totals and '
             .'segments by format, duration (length of the last cut uploaded to Video review, or the shoot take), '
             .'edit time (editing card Started time + timesheet editing entries), performance (latest Instagram '
             .'views/likes/engagement from the last sync; connected accounts only) and editor (whoever spent the most '
             .'time), plus client, month and status. Same numbers as the portal\'s Video Analysis page. Filter by '
             .'publish date range, planner, format, client, editor, status and bucket; group_by picks the segments; '
             .'records come sorted (sort_by, default newest) and capped by limit. A null is "no data", never zero. '
-            .'Invoiced-per-video appears only for people allowed to see money. Read-only.';
+            .'Videos only: no picture posts and no YouTube. No money. Read-only.';
     }
 
     public function permission(): ?string
@@ -59,7 +58,7 @@ class VideoAnalysisTool extends Tool
         return $this->object([
             'from' => ['type' => 'string', 'description' => 'Optional. Publish date from, YYYY-MM-DD. Default: 90 days ago. Pass "all" for no start.'],
             'to' => ['type' => 'string', 'description' => 'Optional. Publish date to, YYYY-MM-DD. Default: today.'],
-            'planner' => ['type' => 'string', 'enum' => ['reel', 'post', 'story', 'youtube'], 'description' => 'Optional. One planner.'],
+            'planner' => ['type' => 'string', 'enum' => ['reel', 'post', 'story'], 'description' => 'Optional. One planner (post = reels planned in the Post planner).'],
             'format' => ['type' => 'string', 'enum' => $keys(VideoAnalysis::FORMATS), 'description' => 'Optional.'],
             'client' => ['type' => 'string', 'description' => 'Optional. Client id or portal name.'],
             'editor' => ['type' => 'string', 'description' => 'Optional. Editor user id or name (the owner by most time).'],
@@ -160,10 +159,6 @@ class VideoAnalysisTool extends Tool
             'records' => $records,
             'page' => url('/video-analysis'),
         ];
-
-        if ($user->canSeeMoney() && $from && $to) {
-            $out['invoiced_per_video'] = VideoAnalysis::money($rows, Carbon::parse($from), Carbon::parse($to));
-        }
 
         return $out;
     }
