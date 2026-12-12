@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\ContentItem;
+use App\Models\McpToken;
+use App\Models\TimesheetEntry;
+use App\Models\Todo;
+use App\Models\User;
+use App\Models\UserPermission;
+use App\Services\Videos\VideoAnalysis;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Video Analysis (/video-analysis) and the video_analysis MCP tool: every
+ * planner video by format, duration, edit time, performance and editor.
+ */
+class VideoAnalysisTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $gokul;
+
+    private User $sanjai;
+
+    private ContentItem $reel;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-12-10 18:00:00');
+
+        $this->gokul = User::factory()->create(['name' => 'Gokul', 'role' => User::ROLE_EMPLOYEE]);
+        $this->sanjai = User::factory()->create(['name' => 'Sanjai', 'role' => User::ROLE_EMPLOYEE]);
+        $client = Client::factory()->create(['name' => 'Janet']);
+
+        // A reel: a 42s cut, Gokul edited 2h on the card and Sanjai 30m on the timesheet, 18,000 views.
+        $this->reel = ContentItem::factory()->create([
+            'source' => 'reel', 'title' => 'Janet - Pregnancy cravings', 'venture' => 'Janet', 'status' => 'Published',
+            'published_date' => '2026-12-05', 'shoot_date' => '2026-11-28', 'editor' => 'Sanjai', 'post_type' => 'Reel',
+        ]);
+        Carbon::setTestNow('2026-12-02 10:00:00');
+        $card = Todo::create(['user_id' => $this->gokul->id, 'title' => $this->reel->title, 'content_item_id' => $this->reel->id, 'kind' => 'reel', 'board' => Todo::BOARD_EDITING, 'starts_on' => '2026-12-02', 'due_on' => '2026-12-03']);
+        $card->moveTo(Todo::STATUS_STARTED, $this->gokul);
+        Carbon::setTestNow('2026-12-02 12:00:00');
+        $card->moveTo(Todo::STATUS_COMPLETED, $this->gokul);
+        $card->forceFill(['ready_at' => '2026-12-03 09:00:00', 'posted_at' => '2026-12-05 19:00:00'])->save();
+        Carbon::setTestNow('2026-12-10 18:00:00');
+
+        DB::table('review_videos')->insert(['todo_id' => $card->id, 'version' => 1, 'duration' => 42.4, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        TimesheetEntry::create(['user_id' => $this->sanjai->id, 'worked_on' => '2026-12-03', 'task' => 'Edit — Janet - Pregnancy cravings', 'task_type' => TimesheetEntry::TASK_EDITING, 'venture' => 'Janet', 'minutes' => 30]);
+
+        $account = DB::table('social_accounts')->insertGetId(['client_id' => $client->id, 'platform' => 'instagram', 'platform_user_id' => 'ig1', 'username' => 'janet', 'status' => 'connected', 'created_at' => now(), 'updated_at' => now()]);
+        $media = DB::table('social_media_items')->insertGetId(['social_account_id' => $account, 'platform_media_id' => 'm1', 'media_type' => 'VIDEO', 'media_product_type' => 'REELS', 'permalink' => 'https://instagram.com/reel/x', 'posted_at' => '2026-12-05 19:05:00', 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([['views', 12000, '2026-12-06'], ['views', 18000, '2026-12-09'], ['likes', 410, '2026-12-09'], ['total_interactions', 520, '2026-12-09']] as $n => [$metric, $value, $day]) {
+            DB::table('social_insights')->insert(['social_account_id' => $account, 'social_media_item_id' => $media, 'metric' => $metric, 'metric_type' => 'total_value', 'value' => $value, 'period' => 'lifetime', 'period_start' => $day, 'period_end' => $day, 'dedupe_key' => 'k'.$n, 'fetched_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->reel->forceFill(['social_media_item_id' => $media])->save();
+
+        // A story nobody logged time on, and a YouTube video from long ago.
+        ContentItem::factory()->create(['source' => 'story', 'title' => 'Janet story', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-06', 'editor' => null]);
+        ContentItem::factory()->create(['source' => 'youtube', 'title' => 'Old long video', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2025-01-06']);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function viewer(bool $money = false): User
+    {
+        $u = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        UserPermission::create(['user_id' => $u->id, 'module' => 'video-analysis', 'ability' => 'view']);
+        if ($money) {
+            UserPermission::create(['user_id' => $u->id, 'module' => 'invoices', 'ability' => 'view']);
+        }
+
+        return $u;
+    }
+
+    public function test_a_reel_is_one_record_with_its_length_edit_time_views_and_editor(): void
+    {
+        $r = VideoAnalysis::records()->firstWhere('id', $this->reel->id);
+
+        $this->assertSame('reel', $r['format']);
+        $this->assertSame(42.4, $r['duration_seconds']);
+        $this->assertSame('cut', $r['duration_from']);
+        $this->assertSame('30_60', $r['duration_bucket']);
+        $this->assertSame(150, $r['edit_minutes']); // 120 on the card + 30 on the timesheet
+        $this->assertSame('1_3h', $r['edit_bucket']);
+        $this->assertSame('2026-12-02', $r['edit_started']);
+        $this->assertSame('2026-12-03', $r['edit_finished']);
+        $this->assertSame(1, $r['edit_days']);
+        $this->assertSame(7, $r['shoot_to_post_days']); // shot 28 Nov, posted 5 Dec
+        $this->assertSame('Gokul', $r['editor']); // most minutes, not the planner's "Sanjai"
+        $this->assertSame(['Sanjai'], $r['helpers']);
+        $this->assertSame(18000, $r['views']); // the latest sync, not the first
+        $this->assertSame(410, $r['likes']);
+        $this->assertSame('10k_50k', $r['performance_bucket']);
+    }
+
+    public function test_filters_and_segments(): void
+    {
+        $recent = VideoAnalysis::records(['from' => '2026-12-01', 'to' => '2026-12-31']);
+        $this->assertCount(2, $recent);
+
+        $summary = VideoAnalysis::summary($recent);
+        $formats = collect($summary['groups']['format']['segments'])->pluck('videos', 'key');
+        $this->assertSame(['reel' => 1, 'story' => 1], $formats->all());
+        $this->assertSame(18000, $summary['totals']['total_views']);
+        $this->assertSame(1, $summary['totals']['with_views']);
+        $this->assertSame('no_data', collect($summary['groups']['performance']['segments'])->last()['key']);
+
+        $this->assertCount(1, VideoAnalysis::records(['editor' => (string) $this->gokul->id]));
+        $this->assertCount(1, VideoAnalysis::records(['editor' => 'gokul']));
+        $this->assertCount(1, VideoAnalysis::records(['performance' => '10k_50k']));
+        $this->assertCount(2, VideoAnalysis::records(['edit_time' => 'none']));
+        $this->assertCount(1, VideoAnalysis::records(['source' => ['youtube']]));
+    }
+
+    public function test_the_page_needs_the_permission_and_shows_records(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => User::ROLE_EMPLOYEE]))->get('/video-analysis')->assertForbidden();
+
+        $this->actingAs($this->viewer())->get('/video-analysis?range=all&group=editor&sort=views')
+            ->assertOk()
+            ->assertSee('Janet - Pregnancy cravings')
+            ->assertSee('Old long video')
+            ->assertSee('Gokul')
+            ->assertDontSee('Invoiced per video');
+    }
+
+    public function test_money_only_for_people_who_may_see_it(): void
+    {
+        $this->actingAs($this->viewer(money: true))->get('/video-analysis?range=30')
+            ->assertOk()->assertSee('Invoiced per video');
+    }
+
+    public function test_csv_export_follows_the_filters(): void
+    {
+        $csv = $this->actingAs($this->viewer())->get('/video-analysis/export?range=all&format=reel')
+            ->assertOk()->streamedContent();
+
+        $this->assertStringContainsString('Edit minutes', $csv);
+        $this->assertStringContainsString('Janet - Pregnancy cravings', $csv);
+        $this->assertStringNotContainsString('Old long video', $csv);
+    }
+
+    public function test_the_sidebar_lists_it_for_people_with_the_permission(): void
+    {
+        $keys = \App\Support\AdminNav::keys($this->viewer());
+        $this->assertContains('video-analysis', $keys);
+        $this->assertNotContains('video-analysis', \App\Support\AdminNav::keys(User::factory()->create(['role' => User::ROLE_EMPLOYEE])));
+    }
+
+    public function test_the_mcp_tool_returns_the_same_analysis(): void
+    {
+        $token = McpToken::issue($this->viewer(), 'Test')['plain'];
+        $call = fn (array $args) => $this->withHeaders(['Authorization' => 'Bearer '.$token])->postJson(route('mcp'), [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'video_analysis', 'arguments' => $args],
+        ])->assertOk()->json('result');
+
+        $result = $call(['from' => '2026-12-01', 'to' => '2026-12-31', 'group_by' => 'editor', 'sort_by' => 'views']);
+        $this->assertArrayNotHasKey('isError', $result, $result['content'][0]['text'] ?? '');
+        $data = json_decode($result['content'][0]['text'], true);
+
+        $this->assertSame(2, $data['records_total']);
+        $this->assertSame(['editor'], array_keys($data['segments']));
+        $this->assertSame('Janet - Pregnancy cravings', $data['records'][0]['title']);
+        $this->assertSame(150, $data['records'][0]['edit_minutes']);
+        $this->assertSame('Gokul', $data['records'][0]['editor']);
+        $this->assertArrayNotHasKey('invoiced_per_video', $data);
+
+        $bad = $call(['from' => 'yesterday']);
+        $this->assertTrue($bad['isError'] ?? false);
+
+        // Someone without the permission does not get the tool at all.
+        $other = McpToken::issue(User::factory()->create(['role' => User::ROLE_EMPLOYEE]), 'Test')['plain'];
+        $names = collect($this->withHeaders(['Authorization' => 'Bearer '.$other])->postJson(route('mcp'), ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->pluck('name');
+        $this->assertNotContains('video_analysis', $names);
+    }
+}

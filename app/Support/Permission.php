@@ -87,6 +87,17 @@ class Permission
             'icon' => 'calendar',
             'abilities' => ['view', 'edit', 'manage'],
         ],
+        /*
+         * Video Analysis: every planner video by format, duration, edit time,
+         * performance and editor (VideoAnalysis). Read-only. Money (invoiced
+         * per video) appears only for User::canSeeMoney().
+         */
+        'video-analysis' => [
+            'label' => 'Video Analysis',
+            'group' => 'Production',
+            'icon' => 'trending-up',
+            'abilities' => ['view'],
+        ],
         'equipment' => [
             'label' => 'Equipment',
             'group' => 'Production',

@@ -88,7 +88,8 @@ class Server
         .'list_recurring_invoices before changing one. None of these send anything to the client. '
         .'Quotations can go to anyone, not only clients: for a new lead pass recipient_name (and recipient_phone) to create_quotation, no find_client needed. '
         .'10) There are no tools to record a payment FROM a client, approve or delete invoices, read '
-        .'client passwords or delete clients -- send the person to the portal for those.';
+        .'client passwords or delete clients -- send the person to the portal for those. '
+        .'11) How planner videos did -- by format, length, edit time, views or editor -- is video_analysis.';
 
     /**
      * Every tool, in the order a model meets them.
@@ -197,6 +198,7 @@ class Server
             new Insights\NeedsAttention,
             new Insights\PaymentBehaviour,
             new Insights\HoursVsRevenue,
+            new Insights\VideoAnalysisTool, // its own module: video-analysis.view
             // Monthly Meta Ads reports. Importing one is admin-only.
             new AdReports\ListAdReports,
             new AdReports\ImportAdReport,

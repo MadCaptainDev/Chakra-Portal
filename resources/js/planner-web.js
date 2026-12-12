@@ -22,8 +22,59 @@ const store = {
 const names = (text) => (text || '').split(',').map((s) => s.trim()).filter(Boolean);
 const POLL_MS = 20_000;
 
-export function plannerWeb(urls, canEdit) {
+/*
+ * The last session's planner, kept in IndexedDB (localStorage is too small for
+ * 2,500 rows): the page paints from it at once and then asks only for what
+ * changed since (?updated_since=), like Notion. A cache from an older shape,
+ * another person, or older than a week is thrown away and read fresh.
+ */
+const CACHE_VERSION = 2;
+const CACHE_MAX_AGE = 7 * 24 * 3600 * 1000;
+const idb = {
+    open() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) { reject(new Error('no idb')); return; }
+            const r = indexedDB.open('chakra-planner', 1);
+            r.onupgradeneeded = () => r.result.createObjectStore('kv');
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+        });
+    },
+    async get(key) {
+        const db = await this.open();
+        return new Promise((resolve) => {
+            const r = db.transaction('kv').objectStore('kv').get(key);
+            r.onsuccess = () => resolve(r.result ?? null);
+            r.onerror = () => resolve(null);
+        });
+    },
+    async set(key, value) {
+        const db = await this.open();
+        return new Promise((resolve) => {
+            const t = db.transaction('kv', 'readwrite');
+            t.objectStore('kv').put(value, key);
+            t.oncomplete = () => resolve(true);
+            t.onerror = () => resolve(false);
+        });
+    },
+};
+/* Derived lists, memoised outside Alpine's proxies: recomputed only when the store or a filter changes. */
+const memo = new Map();
+const remembered = (key, make) => {
+    if (memo.has(key)) return memo.get(key);
+    if (memo.size > 40) memo.clear();
+    const v = make();
+    memo.set(key, v);
+    return v;
+};
+
+export function plannerWeb(urls, canEdit, userId = 0) {
     const saved = store.get('planner-filter', {});
+    const cacheKey = `items:${userId}`;
+    let saveTimer = null;
+    let polling = false;
+    const inflight = {}; // month key => its request, so a month is fetched once
+    const fresh = {}; // months read from the server this visit (a cached month is shown, then re-read quietly)
 
     return {
         canEdit,
@@ -53,15 +104,40 @@ export function plannerWeb(urls, canEdit) {
         dragId: null,
         overKey: null,
         expanded: null, // a day opened past its first six
+        rev: 0, // bumped on every change to the store; derived lists key on it
+        fromCache: false,
+        signedOut: false,
+        undatedAll: false, // the No-date list shows its first 60 until asked
+        sortBy: saved.sortBy ?? 'published_date',
+        sortDesc: saved.sortDesc ?? false,
 
         async init() {
-            const [meta] = await Promise.all([
-                this.get(urls.meta).catch(() => null),
-                this.loadMonth(this.month, true),
-                this.loadUndated(),
-            ]);
-            if (meta) this.meta = meta;
-            this.ready = true;
+            // 1. Paint from the last session, if there is one.
+            const cached = await idb.get(cacheKey).catch(() => null);
+            if (cached && cached.v === CACHE_VERSION && Date.now() - cached.savedAt < CACHE_MAX_AGE && cached.rows?.length) {
+                const byId = {};
+                cached.rows.forEach((r) => { byId[r.id] = r; });
+                this.byId = byId;
+                this.loadedMonths = cached.months || {};
+                this.since = cached.since;
+                if (cached.meta) this.meta = cached.meta;
+                this.fromCache = true;
+                this.rev++;
+                this.ready = true;
+            }
+
+            // 2. Then the network: meta on its own, the month (or only the delta) right after.
+            this.get(urls.meta).then((meta) => { this.meta = meta; this.persist(); }).catch(() => {});
+            if (this.fromCache) {
+                // What changed while away, then this month re-read (who is editing what is not in the delta).
+                await this.poll();
+                await this.loadMonth(this.month, true);
+                this.loadUndated();
+            } else {
+                await this.loadMonth(this.month, true);
+                this.ready = true;
+                this.loadUndated();
+            }
             this.prefetch();
 
             const wanted = new URLSearchParams(location.search).get('item');
@@ -82,8 +158,26 @@ export function plannerWeb(urls, canEdit) {
         // ——— Reading ———
         async get(url) {
             const r = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (r.status === 401 || r.status === 419) this.lostSession();
             if (!r.ok) throw new Error(r.status);
             return r.json();
+        },
+        /** Signed out in another tab, or the session ran out: say so once, instead of failing quietly. */
+        lostSession() {
+            if (this.signedOut) return;
+            this.signedOut = true;
+            this.say('You are signed out. Reload the page to keep working.', true);
+        },
+        /** Keep what is on screen for the next visit, a moment after the last change. */
+        persist() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                const rows = Object.values(this.byId).map((r) => JSON.parse(JSON.stringify(r)));
+                idb.set(cacheKey, {
+                    v: CACHE_VERSION, savedAt: Date.now(), since: this.since,
+                    months: { ...this.loadedMonths }, meta: JSON.parse(JSON.stringify(this.meta)), rows,
+                }).catch(() => {});
+            }, 1500);
         },
         async send(method, url, body) {
             const r = await fetch(url, {
@@ -93,6 +187,10 @@ export function plannerWeb(urls, canEdit) {
                 body: JSON.stringify(body ?? {}),
             });
             const data = await r.json().catch(() => ({}));
+            if (r.status === 401 || r.status === 419) {
+                this.lostSession();
+                data.message ??= 'You are signed out. Reload the page; nothing was saved.';
+            }
             return { ok: r.ok, status: r.status, data };
         },
         gridStartOf(month) {
@@ -104,38 +202,48 @@ export function plannerWeb(urls, canEdit) {
 
         /** Take rows into the store. A row being written right now keeps what the person just did. */
         merge(rows) {
+            let changed = false;
             for (const row of rows) {
-                if (row.missing_from_notion) { delete this.byId[row.id]; continue; }
+                if (row.missing_from_notion) { if (this.byId[row.id]) { delete this.byId[row.id]; changed = true; } continue; }
                 if (this.saving[row.id]) continue;
                 const have = this.byId[row.id];
+                // A row that did not change is left alone, so nothing on screen redraws for it.
                 if (have) Object.assign(have, row); else this.byId[row.id] = row;
+                changed = true;
             }
+            if (changed) { this.rev++; this.persist(); }
         },
-        async loadMonth(month, loud = false) {
+        loadMonth(month, loud = false) {
             const key = monthKey(month);
-            if (this.loadedMonths[key]) return;
+            if (fresh[key]) return Promise.resolve();
+            if (inflight[key]) return inflight[key];
+            // A month the cache already has is on screen; it is only re-read, without the loading state.
+            loud = loud && !this.loadedMonths[key];
             if (loud) this.loading = true;
             const start = this.gridStartOf(month);
             const end = new Date(start);
             end.setDate(end.getDate() + 41);
-            try {
-                const d = await this.get(`${urls.items}?${new URLSearchParams({ from: iso(start), to: iso(end), per_page: 1000 })}`);
-                this.merge(d.data);
-                this.loadedMonths[key] = true;
-                this.since ??= d.meta.server_time;
-            } catch {
-                if (loud) this.say('Could not load the planner. Try again in a moment.', true);
-            } finally {
-                if (loud) this.loading = false;
-            }
+            const asked = new Date().toISOString();
+            inflight[key] = this.get(`${urls.items}?${new URLSearchParams({ from: iso(start), to: iso(end), per_page: 1000 })}`)
+                .then((d) => {
+                    this.merge(d.data);
+                    this.loadedMonths[key] = true;
+                    fresh[key] = true;
+                    this.since ??= d.meta.server_time ?? asked;
+                    this.persist();
+                })
+                .catch(() => { if (loud) this.say('Could not load the planner. Try again in a moment.', true); })
+                .finally(() => { delete inflight[key]; if (loud) this.loading = false; });
+            return inflight[key];
         },
         async loadUndated() {
             try {
-                for (let page = 1; page <= 5; page++) {
-                    const d = await this.get(`${urls.items}?undated=1&per_page=500&page=${page}`);
-                    this.merge(d.data);
-                    if (page >= d.meta.last_page) break;
-                }
+                const first = await this.get(`${urls.items}?undated=1&per_page=500&page=1`);
+                this.merge(first.data);
+                // The rest at once rather than one after another.
+                const pages = Array.from({ length: Math.min(first.meta.last_page, 5) - 1 }, (_, n) => n + 2);
+                (await Promise.all(pages.map((p) => this.get(`${urls.items}?undated=1&per_page=500&page=${p}`).catch(() => null))))
+                    .forEach((d) => d && this.merge(d.data));
             } catch { /* the calendar still works without them */ }
         },
         /** The months either side, quietly, so the arrows never wait. */
@@ -145,20 +253,31 @@ export function plannerWeb(urls, canEdit) {
         },
         /** Only what changed since the last read. */
         async poll() {
-            if (!this.since) return;
+            if (!this.since || polling || this.signedOut) return;
+            polling = true;
             try {
-                const d = await this.get(`${urls.items}?${new URLSearchParams({ updated_since: this.since, per_page: 1000 })}`);
-                this.since = d.meta.server_time;
-                this.merge(d.data);
-                if (this.peek && !this.saving[this.peek.id]) {
-                    const row = d.data.find((x) => x.id === this.peek.id);
-                    if (row) Object.assign(this.peek, row);
+                // Paged, so a cache a few days old still catches up completely.
+                let since = this.since;
+                for (let page = 1; page <= 10; page++) {
+                    const d = await this.get(`${urls.items}?${new URLSearchParams({ updated_since: since, per_page: 1000, page })}`);
+                    this.merge(d.data);
+                    if (this.peek && !this.saving[this.peek.id]) {
+                        const row = d.data.find((x) => x.id === this.peek.id);
+                        if (row) Object.assign(this.peek, row);
+                    }
+                    if (page === 1) since = d.meta.server_time;
+                    if (page >= d.meta.last_page) break;
                 }
-            } catch { /* next time */ }
+                this.since = since;
+                this.persist();
+            } catch { /* next time */ } finally {
+                polling = false;
+            }
         },
 
         // ——— What is shown ———
-        get all() { return Object.values(this.byId); },
+        get all() { return remembered(`all:${this.rev}`, () => Object.values(this.byId)); },
+        get filterKey() { return `${this.rev}|${this.sources.join(',')}|${this.client}|${this.q}`; },
         shows(i) {
             if (this.sources.length && !this.sources.includes(i.source)) return false;
             if (this.client && i.client !== this.client) return false;
@@ -166,6 +285,9 @@ export function plannerWeb(urls, canEdit) {
             return true;
         },
         get days() {
+            return remembered(`days:${this.filterKey}|${monthKey(this.month)}`, () => this.makeDays());
+        },
+        makeDays() {
             const today = iso(new Date());
             const by = {};
             this.all.forEach((i) => { if (i.published_date && this.shows(i)) (by[i.published_date] ??= []).push(i); });
@@ -177,15 +299,16 @@ export function plannerWeb(urls, canEdit) {
             });
         },
         get undatedShown() {
-            return this.all.filter((i) => !i.published_date && this.shows(i));
+            return remembered(`undated:${this.filterKey}`, () => this.all.filter((i) => !i.published_date && this.shows(i)));
         },
+        get undatedList() { return this.undatedAll ? this.undatedShown : this.undatedShown.slice(0, 60); },
         get monthLabel() {
             return this.month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
         },
         /** This month's videos (plus undated ones), the ones the filters show. */
         get monthItems() {
             const key = monthKey(this.month);
-            return this.all.filter((i) => (!i.published_date || i.published_date.slice(0, 7) === key) && this.shows(i));
+            return remembered(`month:${this.filterKey}|${key}`, () => this.all.filter((i) => (!i.published_date || i.published_date.slice(0, 7) === key) && this.shows(i)));
         },
         get counts() {
             const inMonth = this.monthItems.filter((i) => i.published_date);
@@ -195,6 +318,9 @@ export function plannerWeb(urls, canEdit) {
 
         /** Board columns: by status (Notion's own order and colours), by editor, or by client. */
         get board() {
+            return remembered(`board:${this.filterKey}|${monthKey(this.month)}|${this.group}|${Object.keys(this.meta.statuses || {}).length}`, () => this.makeBoard());
+        },
+        makeBoard() {
             const items = this.monthItems;
             const make = (key, name, color, own) => ({ key, name, color, items: items.filter(own).sort(this.byDate) });
 
@@ -225,7 +351,26 @@ export function plannerWeb(urls, canEdit) {
             const other = make('', 'No status', NOTION.gray, (i) => !seen.has(i.status));
             return other.items.length ? [other, ...columns] : columns;
         },
-        get tableRows() { return this.monthItems.slice().sort(this.byDate); },
+        /** The table, sorted by any column (click a heading), blanks last. */
+        get tableRows() {
+            return remembered(`table:${this.filterKey}|${monthKey(this.month)}|${this.sortBy}|${this.sortDesc}`, () => {
+                const k = this.sortBy;
+                const val = (i) => (k === 'editor' ? this.editorsOf(i).join(', ') : k === 'source' ? this.label(i.source) : i[k]) || '';
+                const rows = this.monthItems.slice();
+                if (k === 'published_date') { rows.sort(this.byDate); return this.sortDesc ? rows.reverse() : rows; }
+                return rows.sort((a, b) => {
+                    const x = String(val(a)).toLowerCase();
+                    const y = String(val(b)).toLowerCase();
+                    if (!x !== !y) return x ? -1 : 1;
+                    return (this.sortDesc ? y.localeCompare(x) : x.localeCompare(y)) || this.byDate(a, b);
+                });
+            });
+        },
+        sortTable(k) {
+            if (this.sortBy === k) this.sortDesc = !this.sortDesc; else { this.sortBy = k; this.sortDesc = false; }
+            this.remember();
+        },
+        arrow(k) { return this.sortBy === k ? (this.sortDesc ? ' ↓' : ' ↑') : ''; },
 
         editorsOf(i) {
             const working = (i.editing || []).map((e) => e.user?.name).filter(Boolean);
@@ -248,7 +393,7 @@ export function plannerWeb(urls, canEdit) {
             this.remember();
         },
         remember() {
-            store.set('planner-filter', { sources: this.sources, client: this.client, view: this.view, group: this.group });
+            store.set('planner-filter', { sources: this.sources, client: this.client, view: this.view, group: this.group, sortBy: this.sortBy, sortDesc: this.sortDesc });
         },
 
         // ——— Saved views: a filter worth coming back to ———
@@ -270,7 +415,7 @@ export function plannerWeb(urls, canEdit) {
         async go(month) {
             this.month = month;
             this.expanded = null;
-            await this.loadMonth(month, !this.loadedMonths[monthKey(month)]);
+            await this.loadMonth(month, true);
             this.prefetch();
         },
         shift(n) { this.go(new Date(this.month.getFullYear(), this.month.getMonth() + n, 1)); },
@@ -363,12 +508,15 @@ export function plannerWeb(urls, canEdit) {
         paint(id, values) {
             if (this.byId[id]) Object.assign(this.byId[id], values);
             if (this.peek?.id === id) Object.assign(this.peek, values);
+            this.rev++;
         },
         /** A fresh item from the server replaces what is shown. */
         take(item) {
             const row = this.rowOf(item);
             if (this.byId[item.id]) Object.assign(this.byId[item.id], row); else this.byId[item.id] = row;
             if (this.peek?.id === item.id) this.peek = item;
+            this.rev++;
+            this.persist();
         },
         toggleEditor(i, name) {
             const now = names(i.editor);

@@ -20,7 +20,7 @@
              'captions' => route('planner.data.captions', ['item' => '__ID__']),
              'caption' => route('planner.data.caption', ['item' => '__ID__']),
              'refresh' => route('planner.data.refresh'),
-         ]), @js($canEdit))">
+         ]), @js($canEdit), @js(auth()->id()))">
 
         @include('planner._tabs')
 
@@ -105,7 +105,9 @@
 
         <div class="flex flex-col gap-4 xl:flex-row" x-show="ready" x-cloak>
             {{-- Board: the month's videos in columns. Drag a card across to change it. --}}
-            <div class="min-w-0 flex-1 overflow-x-auto pb-2" x-show="view === 'board'" x-cloak x-transition.opacity.duration.150ms>
+            {{-- Only the view in use is drawn (x-if): three views of 250 videos at once was the main jank. --}}
+            <template x-if="view === 'board'">
+            <div class="min-w-0 flex-1 overflow-x-auto pb-2">
                 <div class="flex min-h-[420px] gap-3">
                     <template x-for="col in board" :key="group + ':' + col.key">
                         <div class="flex w-[264px] shrink-0 flex-col gap-2 rounded-xl bg-[#0f2230] p-2 transition"
@@ -142,12 +144,21 @@
                     </template>
                 </div>
             </div>
+            </template>
 
             {{-- Table: the month's videos by date. Status and date change in the row. --}}
-            <div class="min-w-0 flex-1 overflow-x-auto rounded-xl border border-white/[0.06] bg-[#15303f]" x-show="view === 'table'" x-cloak x-transition.opacity.duration.150ms>
+            <template x-if="view === 'table'">
+            <div class="min-w-0 flex-1 overflow-x-auto rounded-xl border border-white/[0.06] bg-[#15303f]">
                 <table class="w-full min-w-[860px] text-[13px]">
                     <thead class="text-left text-[11px] font-semibold uppercase tracking-wider text-brand-100/45">
-                        <tr><th class="px-4 py-3">Video</th><th class="px-3 py-3">Planner</th><th class="px-3 py-3">Client</th><th class="px-3 py-3">Status</th><th class="px-3 py-3">Publish</th><th class="px-4 py-3">Editor</th></tr>
+                        {{-- Click a heading to sort by it, again to flip it. --}}
+                        <tr>
+                            <template x-for="h in [['title', 'Video', 'px-4'], ['source', 'Planner', 'px-3'], ['client', 'Client', 'px-3'], ['status', 'Status', 'px-3'], ['published_date', 'Publish', 'px-3'], ['editor', 'Editor', 'px-4']]" :key="h[0]">
+                                <th class="py-3" :class="h[2]" :aria-sort="sortBy === h[0] ? (sortDesc ? 'descending' : 'ascending') : 'none'">
+                                    <button type="button" @click="sortTable(h[0])" class="uppercase tracking-wider hover:text-white" :class="sortBy === h[0] ? 'text-white' : ''" x-text="h[1] + arrow(h[0])"></button>
+                                </th>
+                            </template>
+                        </tr>
                     </thead>
                     <tbody>
                         <template x-for="i in tableRows" :key="i.id">
@@ -180,9 +191,12 @@
                     </tbody>
                 </table>
             </div>
+            </template>
 
             {{-- Calendar --}}
-            <div class="min-w-0 flex-1 overflow-x-auto" x-show="view === 'calendar'" x-transition.opacity.duration.150ms>
+            <template x-if="view === 'calendar'">
+            <div class="flex min-w-0 flex-1 flex-col gap-4 xl:flex-row">
+            <div class="min-w-0 flex-1 overflow-x-auto">
                 <div class="min-w-[860px] transition-opacity" :class="loading ? 'opacity-70' : ''">
                     <div class="grid grid-cols-7 gap-px pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand-100/45">
                         @foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $d)
@@ -223,13 +237,13 @@
             </div>
 
             {{-- No date yet: drag onto a day to plan it, or drop a card here to clear its date. --}}
-            <aside class="w-full shrink-0 xl:w-72" x-show="view === 'calendar'">
+            <aside class="w-full shrink-0 xl:w-72">
                 <section class="rounded-2xl border border-white/10 bg-[#15303f] p-3 transition"
                          @dragover.prevent="overKey = 'none'" @drop.prevent="dropDay(null)"
                          :class="overKey === 'none' ? 'ring-2 ring-brand-400' : ''">
                     <h2 class="px-1 pb-2 text-sm font-semibold text-white">No date yet <span class="font-normal text-brand-100/50" x-text="'(' + undatedShown.length + ')'"></span></h2>
                     <div class="max-h-[640px] space-y-1 overflow-y-auto">
-                        <template x-for="i in undatedShown" :key="i.id">
+                        <template x-for="i in undatedList" :key="i.id">
                             <button type="button" @click="show(i)" :draggable="canEdit" @dragstart="drag(i, $event)" @dragend="endDrag()"
                                     class="flex w-full items-center gap-1.5 rounded-md bg-white/[0.05] px-2 py-1.5 text-left text-[12px] text-white transition hover:bg-white/10"
                                     :class="dragId === i.id ? 'opacity-40' : ''">
@@ -237,10 +251,15 @@
                                 <span class="truncate" x-text="i.title || 'Untitled'"></span>
                             </button>
                         </template>
+                        <button type="button" x-show="!undatedAll && undatedShown.length > undatedList.length" @click="undatedAll = true"
+                                class="w-full px-1 py-1.5 text-left text-[11px] text-brand-300 hover:text-white"
+                                x-text="'Show all ' + undatedShown.length"></button>
                         <p x-show="undatedShown.length === 0" class="px-1 py-3 text-xs text-brand-100/45">Everything has a date.</p>
                     </div>
                 </section>
             </aside>
+            </div>
+            </template>
         </div>
 
         {{-- ——— Side peek: one video, like a Notion page ——— --}}

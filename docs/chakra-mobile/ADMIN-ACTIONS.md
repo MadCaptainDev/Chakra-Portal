@@ -166,6 +166,15 @@ read · permission: `insights.view`
 
 **Result:** `{"period":{"from":"string","to":"string"},"clients":[{"client":"string","hours":"number","share_of_hours_percent":"number","invoiced":"number","collected":"number","per_hour":"int"}],"hours_on_no_client":{"hours":"number","share":"number","ventures":["string"]},"totals":{"hours":"number","invoiced":"number","collected":"number","per_hour":"int"}}`
 
+### `video_analysis`: Video analysis: planner videos by format, length, edit time, performance, editor
+read · permission: `video-analysis.view` · MCP only (not on the WhatsApp assistant)
+
+Same numbers as the portal page `/video-analysis`.
+
+**Args:** `from`: string (YYYY-MM-DD or `all`; default 90 days ago)<br>`to`: string (default today)<br>`planner`: reel|post|story|youtube<br>`format`: reel|post|carousel|story|youtube<br>`client`: string (id or name)<br>`editor`: string (user id or name)<br>`status`: string<br>`duration`: under_15|15_30|30_60|60_90|over_90|unknown<br>`edit_time`: under_1h|1_3h|3_6h|6_12h|over_12h|none<br>`performance`: under_1k|1k_5k|5k_10k|10k_50k|50k_100k|over_100k|no_data<br>`search`: string<br>`group_by`: format|duration|edit_time|performance|editor|client|month|status|all|none<br>`sort_by`: published_date|title|client|format|status|duration|edit_minutes|edit_days|shoot_to_post_days|views|likes|engagement|editor<br>`ascending`: boolean<br>`limit`: integer (0-200, default 25)
+
+**Result:** `{"period":{"from":"string|null","to":"string|null"},"filters":{},"totals":{"videos":"int","published":"int","avg_duration_seconds":"number|null","edit_hours":"number","avg_edit_minutes":"int|null","avg_edit_days":"number|null","avg_shoot_to_post_days":"number|null","with_views":"int","total_views":"int|null","avg_views":"int|null","median_views":"int|null","avg_engagement":"int|null"},"segments":{"format":[{"key":"string","label":"string","videos":"int","...":"same as totals"}]},"records_shown":"int","records_total":"int","records":[{"id":"int","title":"string","client":"string|null","planner":"string","format":"string","status":"string","published_date":"string|null","shoot_date":"string|null","duration_seconds":"number|null","duration_from":"cut|take|null","edit_minutes":"int","edit_started":"string|null","edit_finished":"string|null","edit_days":"int|null","shoot_to_post_days":"int|null","editor":"string|null","helpers":["string"],"views":"int|null","reach":"int|null","likes":"int|null","comments":"int|null","shares":"int|null","saves":"int|null","engagement":"int|null","avg_watch_seconds":"number|null","instagram_link":"string|null","planner_link":"string"}],"page":"string","invoiced_per_video":"[{client, videos, invoiced, per_video}] -- only for people who may see money"}`
+
 ### `needs_attention`: What needs attention right now
 read · permission: `insights.view`
 

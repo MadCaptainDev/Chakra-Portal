@@ -1222,6 +1222,15 @@ Route::middleware(['auth', 'module:timesheets,view'])->group(function () {
  * One screen, three questions, and nothing recorded to answer them -- it reads
  * timesheets, invoices and payments that were already there.
  */
+/*
+ * Video Analysis: every Chakra Planner video by format, duration, edit timing,
+ * performance and editor, with a records table and CSV (VideoAnalysis).
+ */
+Route::middleware(['auth', 'module:video-analysis,view'])->group(function () {
+    Route::get('video-analysis', [\App\Http\Controllers\VideoAnalysisController::class, 'index'])->name('video-analysis.index');
+    Route::get('video-analysis/export', [\App\Http\Controllers\VideoAnalysisController::class, 'export'])->name('video-analysis.export');
+});
+
 Route::middleware(['auth', 'module:insights,view'])->group(function () {
     Route::get('insights', [InsightsController::class, 'index'])->name('insights.index');
 });
