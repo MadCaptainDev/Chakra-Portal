@@ -38,7 +38,7 @@ class VideoNotes
             ];
         }
 
-        foreach (self::shootVideos($todo->content_item_id, (string) $todo->title, $todo->created_at) as $v) {
+        foreach (self::shootVideos($todo->content_item_id, (string) $todo->title, $todo->created_at, $todo->client_id) as $v) {
             $notes[] = self::shootNote($v);
         }
 
@@ -99,7 +99,7 @@ class VideoNotes
     }
 
     /** @return Collection<int, ShootVideo> */
-    private static function shootVideos(?int $contentItemId, string $title, ?\DateTimeInterface $near): Collection
+    private static function shootVideos(?int $contentItemId, string $title, ?\DateTimeInterface $near, ?int $clientId = null): Collection
     {
         $title = trim($title);
         if (! $contentItemId && $title === '') {
@@ -108,21 +108,48 @@ class VideoNotes
 
         $at = $near ? \Illuminate\Support\Carbon::instance($near) : now();
 
-        return ShootVideo::query()
-            ->whereNotNull('notes')->where('notes', '!=', '')
-            ->where(function ($q) use ($contentItemId, $title, $at) {
-                if ($contentItemId) {
-                    $q->whereIn('script_id', \App\Models\Script::query()->select('id')->where('content_item_id', $contentItemId));
-                }
-                if ($title !== '') {
-                    $q->orWhere(fn ($q) => $q->whereNull('script_id')->where('name', $title)
-                        ->whereBetween('created_at', [$at->copy()->subDays(self::NAME_WINDOW_DAYS), $at->copy()->addDays(self::NAME_WINDOW_DAYS)]));
-                }
-            })
-            ->with(['shoot:id,title', 'recordedBy:id,name'])
-            ->orderBy('created_at')->orderBy('id')
-            ->limit(10)
-            ->get();
+        $byScript = $contentItemId
+            ? ShootVideo::query()
+                ->whereNotNull('notes')->where('notes', '!=', '')
+                ->whereIn('script_id', \App\Models\Script::query()->select('id')->where('content_item_id', $contentItemId))
+                ->with(['shoot:id,title', 'recordedBy:id,name'])
+                ->get()
+            : collect();
+
+        // Videos filed on the shoot without a script carry whatever name the crew typed
+        // ("TPC -  Patella luxation"), and the editing card is named from the planner
+        // ("TPC - Patella Luxation"). Compare the two loosely, only within the window and,
+        // when the card's client is known, only on that client's shoots.
+        $key = self::nameKey($title);
+        $byName = $key === ''
+            ? collect()
+            : ShootVideo::query()
+                ->whereNotNull('notes')->where('notes', '!=', '')
+                ->whereNull('script_id')
+                ->whereBetween('created_at', [$at->copy()->subDays(self::NAME_WINDOW_DAYS), $at->copy()->addDays(self::NAME_WINDOW_DAYS)])
+                ->when($clientId, fn ($q) => $q->whereHas('shoot', fn ($s) => $s->whereNull('client_id')->orWhere('client_id', $clientId)))
+                ->with(['shoot:id,title', 'recordedBy:id,name'])
+                ->get()
+                ->filter(fn (ShootVideo $v) => self::nameKey((string) $v->name) === $key);
+
+        return $byScript->merge($byName)->unique('id')
+            ->sortBy([['created_at', 'asc'], ['id', 'asc']])
+            ->take(10)
+            ->values();
+    }
+
+    /**
+     * A video's name reduced to its words: case, spacing and punctuation dropped, and a
+     * short client tag in front ("TPC - ", "SVA – ") taken off, so the crew's name for a
+     * video and the planner's name for it compare equal.
+     */
+    public static function nameKey(string $name): string
+    {
+        $name = mb_strtolower(trim($name));
+        $name = preg_replace('/^[^\-–—:|]{1,20}\s+[\-–—:|]\s+/u', '', $name) ?? $name;
+        $name = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $name) ?? $name;
+
+        return trim($name);
     }
 
     /** @return array{text: string, from: string, by: ?string, at: ?string, shoot: ?string} */
