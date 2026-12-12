@@ -33,6 +33,7 @@ class AdminNav
             ],
             'Content' => [
                 self::module($user, 'planner', ['content-dashboard.*']),
+                self::module($user, 'video-analysis', [], null, [], 'Video Analysis'),
                 self::module($user, 'scripts', ['scripts.*', 'reel-transcripts.*'], 'scripts.desk', [
                     self::gated($user, 'scripts.approve', self::link('script-approvals', 'Approvals', 'check-circle', 'scripts.approvals', ['scripts.approvals', 'scripts.review'])),
                     self::link('reel-transcriber', 'Reel Transcriber', 'sparkles', 'reel-transcripts.index', ['reel-transcripts.*']),
@@ -42,7 +43,6 @@ class AdminNav
                     self::link('my-shoots', 'Shoot updater', 'camera', 'my.shoots', ['my.shoots*']),
                     $user->isAdmin() ? self::link('storage', 'Storage devices', 'desktop', 'storage.index', ['storage.*']) : null,
                 ]),
-                self::module($user, 'video-analysis'),
                 self::module($user, 'forecast'),
                 self::module($user, 'deliveries'),
                 self::module($user, 'announcements'),

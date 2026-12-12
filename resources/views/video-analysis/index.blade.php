@@ -30,6 +30,8 @@
     </x-slot>
 
     <div class="space-y-5">
+        @include('planner._tabs')
+
         {{-- ——— Filters ——— --}}
         <form method="GET" action="{{ route('video-analysis.index') }}" class="space-y-3">
             <input type="hidden" name="group" value="{{ $group }}">

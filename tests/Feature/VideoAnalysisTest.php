@@ -156,6 +156,13 @@ class VideoAnalysisTest extends TestCase
         $keys = \App\Support\AdminNav::keys($this->viewer());
         $this->assertContains('video-analysis', $keys);
         $this->assertNotContains('video-analysis', \App\Support\AdminNav::keys(User::factory()->create(['role' => User::ROLE_EMPLOYEE])));
+
+        // Right under Chakra Planner, and a tab on the Planner page.
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $content = collect(\App\Support\AdminNav::sections($admin))->firstWhere('label', 'Content')['items'];
+        $this->assertSame(['planner', 'video-analysis'], array_slice(array_column($content, 'key'), 0, 2));
+        $this->actingAs($admin)->get('/dashboard')->assertSee('Video Analysis');
+        $this->actingAs($admin)->get('/planner')->assertSee(route('video-analysis.index'));
     }
 
     public function test_the_mcp_tool_returns_the_same_analysis(): void
