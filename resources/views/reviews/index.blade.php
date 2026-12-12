@@ -17,9 +17,23 @@
             <div class="flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10" role="tablist">
                 <a href="{{ route('reviews.index') }}" role="tab" aria-selected="{{ $view === 'list' ? 'true' : 'false' }}"
                    class="rounded-full px-4 py-1.5 text-sm font-semibold transition {{ $view === 'list' ? 'bg-white text-brand-900 shadow' : 'text-brand-100/70 hover:text-white' }}">☰ List</a>
+                <a href="{{ route('reviews.index', ['view' => 'publish']) }}" role="tab" aria-selected="{{ $view === 'publish' ? 'true' : 'false' }}"
+                   class="rounded-full px-4 py-1.5 text-sm font-semibold transition {{ $view === 'publish' ? 'bg-white text-brand-900 shadow' : 'text-brand-100/70 hover:text-white' }}">🚀 Publishing date</a>
                 <a href="{{ route('reviews.index', ['view' => 'calendar']) }}" role="tab" aria-selected="{{ $view === 'calendar' ? 'true' : 'false' }}"
                    class="rounded-full px-4 py-1.5 text-sm font-semibold transition {{ $view === 'calendar' ? 'bg-white text-brand-900 shadow' : 'text-brand-100/70 hover:text-white' }}">📅 Calendar</a>
             </div>
+        </div>
+
+        {{-- Videos given for review, day by day (last 7 days; each video once a day). --}}
+        <div class="flex gap-2 overflow-x-auto pb-1" aria-label="Videos given for review per day">
+            @for ($i = 0; $i < 7; $i++)
+                @php $d = today()->subDays($i); $n = $givenByDay->get($d->toDateString(), 0); @endphp
+                <div class="min-w-[92px] shrink-0 rounded-2xl px-3 py-2 ring-1 {{ $i === 0 ? 'bg-brand-300/15 ring-brand-300/40' : 'bg-white/[0.04] ring-white/[0.07]' }}">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-100/55">{{ $i === 0 ? 'Today' : ($i === 1 ? 'Yesterday' : $d->format('D j M')) }}</p>
+                    <p class="text-xl font-extrabold text-white">{{ $n }} <span class="text-xs font-medium text-brand-100/55">{{ Str::plural('video', $n) }}</span></p>
+                    <p class="text-[10.5px] text-brand-100/45">given for review</p>
+                </div>
+            @endfor
         </div>
 
         {{-- Who must approve (admins) --}}
@@ -59,6 +73,8 @@
 
         @if ($view === 'calendar')
             @include('reviews._calendar')
+        @elseif ($view === 'publish')
+            @include('reviews._publish')
         @else
         <section>
             <h2 class="mb-3 text-[17px] font-semibold text-white">Waiting for you</h2>

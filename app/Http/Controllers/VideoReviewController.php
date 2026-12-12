@@ -53,7 +53,7 @@ class VideoReviewController extends Controller
 
         $latest = ReviewVideo::query()
             ->whereIn('id', ReviewVideo::query()->selectRaw('MAX(id)')->groupBy('todo_id'))
-            ->with(['todo.user:id,name,avatar_path', 'todo.contentItem:id,venture', 'uploadedBy:id,name', 'approvals.user:id,name,avatar_path', 'approvals.byUser:id,name'])
+            ->with(['todo.user:id,name,avatar_path', 'todo.contentItem:id,venture,published_date', 'uploadedBy:id,name', 'approvals.user:id,name,avatar_path', 'approvals.byUser:id,name'])
             ->withCount(['comments as open_comments' => fn ($q) => $q->whereNull('resolved_at')])
             ->latest('id')->limit(200)->get()
             ->filter(fn (ReviewVideo $v) => $v->todo && $v->reviewableBy($user));
@@ -75,8 +75,29 @@ class VideoReviewController extends Controller
                 return $latest;
             })->sortByDesc('id')->values());
 
+        // How many videos were given for review each day (any version counts
+        // once per video per day), for the last 7 days.
+        $givenByDay = ReviewVideo::query()
+            ->where('created_at', '>=', today()->subDays(6))
+            ->with(['todo.user:id,name'])
+            ->get()
+            ->filter(fn (ReviewVideo $v) => $v->todo && $v->reviewableBy($user))
+            ->groupBy(fn (ReviewVideo $v) => $v->created_at->toDateString())
+            ->map(fn ($day) => $day->unique('todo_id')->count());
+
+        // By publishing date: each video's latest cut under the day it is to go
+        // out -- the time set when it was made Video ready, else the planner's date.
+        $publishes = fn (ReviewVideo $v) => ($v->todo->publish_at ?? $v->todo->contentItem?->published_date)?->toDateString();
+        $byPublish = $latest->groupBy(fn (ReviewVideo $v) => $publishes($v) ?? 'none');
+        $upcoming = $byPublish->filter(fn ($vs, $d) => $d !== 'none' && $d >= today()->toDateString())->sortKeys();
+        $earlier = $byPublish->filter(fn ($vs, $d) => $d !== 'none' && $d < today()->toDateString())->sortKeysDesc();
+
+        $view = $request->query('view');
+
         return view('reviews.index', [
-            'view' => $request->query('view') === 'calendar' ? 'calendar' : 'list',
+            'view' => in_array($view, ['calendar', 'publish'], true) ? $view : 'list',
+            'givenByDay' => $givenByDay,
+            'publishGroups' => ['upcoming' => $upcoming, 'earlier' => $earlier, 'none' => $byPublish->get('none', collect())],
             'month' => $month,
             'monthVideos' => $monthVideos,
             'settings' => \App\Models\ReviewSetting::current(),

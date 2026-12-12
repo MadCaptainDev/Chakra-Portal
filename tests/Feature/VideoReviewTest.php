@@ -421,6 +421,23 @@ class VideoReviewTest extends TestCase
         $this->actingAs($this->admin)->get(route('reviews.index'))->assertOk()->assertSee('Today');
     }
 
+    public function test_the_review_page_groups_by_publishing_date_and_counts_the_days_uploads(): void
+    {
+        $this->uploadAs($this->editor)->assertCreated();
+        // A second version the same day still counts as one video given for review.
+        $v2 = ReviewVideo::first()->replicate();
+        $v2->forceFill(['version' => 2, 'status' => ReviewVideo::PENDING])->save();
+        $this->card->forceFill(['publish_at' => now()->addDay()->setTime(18, 0)])->save();
+
+        $this->actingAs($this->admin)->get(route('reviews.index', ['view' => 'publish']))->assertOk()
+            ->assertSee('Publishing tomorrow')->assertSee('1 video for review')->assertSee('1 waiting')
+            ->assertSee($this->card->title)->assertSee('given for review');
+
+        // No date at all: its own group, not lost.
+        $this->card->forceFill(['publish_at' => null])->save();
+        $this->get(route('reviews.index', ['view' => 'publish']))->assertOk()->assertSee('No publishing date');
+    }
+
     public function test_one_approver_who_is_not_on_the_list_does_not_complete_it(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
