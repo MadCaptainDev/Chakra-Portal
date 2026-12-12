@@ -13,6 +13,7 @@ use App\Support\TimesheetVenture;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Every posted reel in Chakra Planner (Reel planner, and Post rows typed Reel;
@@ -235,7 +236,7 @@ class VideoAnalysis
     private static function all(): Collection
     {
         // ~1s to build over every planner row, so kept for a few minutes.
-        return once(fn () => \Illuminate\Support\Facades\Cache::remember('video-analysis.v2', now()->addMinutes(5), fn () => self::build()));
+        return once(fn () => \Illuminate\Support\Facades\Cache::remember('video-analysis.v3', now()->addMinutes(5), fn () => self::build()));
     }
 
     private static function build(): Collection
@@ -266,6 +267,19 @@ class VideoAnalysis
         $scriptStyle = DB::table('scripts')->whereNotNull('content_style_id')->get(['id', 'content_item_id', 'content_style_id']);
         $styleByScript = $scriptStyle->mapWithKeys(fn ($r) => [$r->id => $styleSlugs[$r->content_style_id] ?? null]);
         $styleByItem = $scriptStyle->whereNotNull('content_item_id')->mapWithKeys(fn ($r) => [$r->content_item_id => $styleSlugs[$r->content_style_id] ?? null]);
+        // Scripts with no tag are read: their title, then their text (ContentStyle::fromScript).
+        // A reel with no linked script borrows one of its client's with the same title.
+        $untaggedScripts = DB::table('scripts')->whereNull('content_style_id')->get(['id', 'content_item_id', 'title', 'client_id']);
+        $text = DB::table('script_sections')->whereIn('script_id', $untaggedScripts->pluck('id'))->orderBy('position')
+            ->get(['script_id', 'heading', 'body'])->groupBy('script_id')
+            ->map(fn ($g) => $g->map(fn ($x) => trim($x->heading.' '.$x->body))->implode(' '));
+        $readStyle = $untaggedScripts->mapWithKeys(fn ($r) => [$r->id => ContentStyle::fromScript($r->title, $text[$r->id] ?? '')])->filter();
+        $readByItem = $untaggedScripts->whereNotNull('content_item_id')->filter(fn ($r) => isset($readStyle[$r->id]))
+            ->mapWithKeys(fn ($r) => [$r->content_item_id => $readStyle[$r->id]]);
+        $scriptKey = fn (?string $t) => trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(preg_replace('/^[^-–]+[-–]\s*/u', '', (string) $t))));
+        $styleByTitle = DB::table('scripts')->get(['id', 'title', 'content_style_id'])
+            ->mapWithKeys(fn ($r) => [$scriptKey($r->title) => $r->content_style_id ? ($styleSlugs[$r->content_style_id] ?? null) : ($readStyle[$r->id] ?? null)])
+            ->filter(fn ($v, $k) => $v && strlen($k) >= 6);
 
         // Editing cards and their status history.
         $cards = Todo::query()->where('board', Todo::BOARD_EDITING)->whereNull('parent_id')
@@ -316,7 +330,7 @@ class VideoAnalysis
 
         $finished = CompletedVideos::all()->filter(fn ($v) => $v->item_id)->keyBy('item_id');
 
-        return $items->map(function ($i) use ($users, $userKey, $labels, $videos, $cards, $cutLength, $takeById, $takeByItem, $sheet, $metrics, $media, $finished, $styleByItem, $styleByScript) {
+        return $items->map(function ($i) use ($users, $userKey, $labels, $videos, $cards, $cutLength, $takeById, $takeByItem, $sheet, $metrics, $media, $finished, $styleByItem, $styleByScript, $readByItem, $readStyle, $styleByTitle, $scriptKey) {
             $mine = $cards->get($i->id, collect());
             $link = $videos->get($i->id);
 
@@ -399,6 +413,9 @@ class VideoAnalysis
             // ── Format: the video's type ──
             $style = $styleByItem[$i->id] ?? ($link?->script_id ? ($styleByScript[$link->script_id] ?? null) : null);
             $formatFrom = $style ? 'script' : null;
+            if (! $style && ($style = $readByItem[$i->id] ?? ($link?->script_id ? ($readStyle[$link->script_id] ?? null) : null) ?? ($styleByTitle[$scriptKey($i->title)] ?? null))) {
+                $formatFrom = 'script';
+            }
             if (! $style && ($style = ContentStyle::fromTitle($i->title))) {
                 $formatFrom = 'title';
             }

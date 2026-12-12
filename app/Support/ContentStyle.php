@@ -49,7 +49,34 @@ class ContentStyle
             (bool) preg_match('/\bhow to\b|\btutorial\b/i', $title) => 'tutorial',
             (bool) preg_match('/\bthis or that\b|\bvs\.?\b|\bwhich\b|difference (of|between)/i', $title) => 'this-or-that',
             (bool) preg_match('/\d/', $title) && Str::contains(Str::lower($title), self::LISTICLE_WORDS) => 'listicle',
-            (bool) preg_match('/\bwhat is\b|\bwhy\b|\btips?\b|\bbenefits?\b|\bmyths?\b|\bfacts?\b|\badvice\b/i', $title) => 'talking-head',
+            (bool) preg_match('/\bwhat is\b|\bwhy\b|\btips?\b|\bbenefits?\b|\bmyths?\b|\bfacts?\b|\badvice\b|\bavoid\b|\bmistakes?\b|\bsugg?e?ss?ions?\b|\bproblems?\b|\bsolutions?\b|\bpodcast\b|\breview\b|\btestimonials?\b|\bexplain|\bmake-?up\b|\bskin ?care\b|\bskin\b|\blipsticks?\b|\blip ?shades?\b|\bhair ?styles?\b|\bstyling\b|\bmethod\b|\bnotices?\b|\bfor (boys|girls|men|women)\b|\b(boys|girls) (must|should)\b|\bmonth\b/i', $title) => 'talking-head',
+            // A product shown on a model: sarees, kurtis, collections, looks.
+            (bool) preg_match('/\b(sarees?|kurtis?|kurt|collections?|lehen?ga|lehanga|sharara|frocks?|tops?|shirts?|t-shirts?|pants?|skirts?|dress(es)?|outfits?|anarkali|co-?ords?|gowns?|draping|look|bridal|bride|jewell?e?ry|silks?|cotton|organza|pattu|tissue|mul ?mul)\b/i', $title) => 'montage',
+            default => null,
+        };
+    }
+
+    /**
+     * The style a script names: its title first, then the opening of its text
+     * (only the strong signals -- a count in a long script proves nothing).
+     */
+    public static function fromScript(?string $title, ?string $text): ?string
+    {
+        if ($style = self::fromTitle($title)) {
+            return $style;
+        }
+        $text = Str::limit(trim(strip_tags((string) $text)), 400, '');
+
+        return match (true) {
+            (bool) preg_match('/\bskit\b|\bcomedy\b/i', $text) => 'skit',
+            (bool) preg_match('/red\s*flag|green\s*flag/i', $text) => 'green-flag-red-flag',
+            (bool) preg_match('/\brating\b|\branking\b|out of 10|\/10\b/i', $text) => 'rating-ranking',
+            (bool) preg_match('/rapid[\s-]?fire/i', $text) => 'rapid-fire',
+            (bool) preg_match('/\bthis or that\b/i', $text) => 'this-or-that',
+            (bool) preg_match('/before\s*(and|&|\/)\s*after/i', $text) => 'before-after',
+            (bool) preg_match('/\bstep \d|\bhow to\b/i', $text) => 'tutorial',
+            (bool) preg_match('/\b(top|these) \d+\b|\b\d+ (things|tips|ways|reasons|mistakes|signs|foods|habits)\b/i', $text) => 'listicle',
+            $text !== '' => 'talking-head', // a written script with none of the above is someone explaining
             default => null,
         };
     }
