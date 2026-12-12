@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 /**
  * Video Analysis (/video-analysis) and the video_analysis MCP tool: every
- * planner video by format, duration, edit time, performance and editor.
+ * posted reel by type, duration, edit time, performance and editor.
  */
 class VideoAnalysisTest extends TestCase
 {
@@ -61,13 +61,19 @@ class VideoAnalysisTest extends TestCase
         }
         $this->reel->forceFill(['social_media_item_id' => $media])->save();
 
-        // A story nobody logged time on, and a reel from long ago planned in the Post planner.
-        ContentItem::factory()->create(['source' => 'story', 'title' => 'Janet story', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-06', 'editor' => null]);
+        // Its script is tagged Skit, so its type is Comedy / Skit.
+        DB::table('scripts')->insert(['title' => $this->reel->title, 'content_item_id' => $this->reel->id, 'content_style_id' => DB::table('taxonomy_terms')->where('type', 'content_style')->where('slug', 'skit')->value('id'), 'created_at' => now(), 'updated_at' => now()]);
+
+        // A posted reel with no script (its type read from the title), and an old reel planned in the Post planner.
+        ContentItem::factory()->create(['source' => 'reel', 'title' => 'Janet - Rating 5 baby foods', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-06', 'editor' => null]);
         ContentItem::factory()->create(['source' => 'post', 'post_type' => 'Reel', 'title' => 'Old long video', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2025-01-06']);
 
-        // Left out on purpose: picture posts and the YouTube planner.
+        // Left out on purpose: not posted yet, delivered rather than posted, stories, picture posts and YouTube rows.
+        foreach ([['reel', 'Video Ready', 'Janet ready reel'], ['reel', 'Scheduled', 'Janet scheduled reel'], ['reel', 'Delivered', 'Janet delivered reel'], ['reel', 'To Be Edited', 'Janet unposted reel'],
+            ['story', 'Published', 'Janet story'], ['youtube', 'Published', 'Janet YouTube upload']] as [$source, $status, $title]) {
+            ContentItem::factory()->create(['source' => $source, 'title' => $title, 'venture' => 'Janet', 'status' => $status, 'published_date' => '2026-12-07']);
+        }
         ContentItem::factory()->create(['source' => 'post', 'post_type' => 'Carousel', 'title' => 'Janet picture post', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-07']);
-        ContentItem::factory()->create(['source' => 'youtube', 'title' => 'Janet YouTube upload', 'venture' => 'Janet', 'status' => 'Published', 'published_date' => '2026-12-08']);
     }
 
     protected function tearDown(): void
@@ -91,7 +97,9 @@ class VideoAnalysisTest extends TestCase
     {
         $r = VideoAnalysis::records()->firstWhere('id', $this->reel->id);
 
-        $this->assertSame('reel', $r['format']);
+        $this->assertSame('skit', $r['format']);
+        $this->assertSame('script', $r['format_from']);
+        $this->assertSame('2026-12-05', $r['published_date']); // the day it was posted
         $this->assertSame(42.4, $r['duration_seconds']);
         $this->assertSame('cut', $r['duration_from']);
         $this->assertSame('30_60', $r['duration_bucket']);
@@ -115,7 +123,9 @@ class VideoAnalysisTest extends TestCase
 
         $summary = VideoAnalysis::summary($recent);
         $formats = collect($summary['groups']['format']['segments'])->pluck('videos', 'key');
-        $this->assertSame(['reel' => 1, 'story' => 1], $formats->all());
+        $this->assertSame(['skit' => 1, 'rating-ranking' => 1], $formats->all());
+        $this->assertSame('Comedy / Skit', collect($summary['groups']['format']['segments'])->firstWhere('key', 'skit')['label']);
+        $this->assertSame('title', $recent->firstWhere('title', 'Janet - Rating 5 baby foods')['format_from']);
         $this->assertSame(18000, $summary['totals']['total_views']);
         $this->assertSame(1, $summary['totals']['with_views']);
         $this->assertSame('no_data', collect($summary['groups']['performance']['segments'])->last()['key']);
@@ -124,8 +134,8 @@ class VideoAnalysisTest extends TestCase
         $this->assertCount(1, VideoAnalysis::records(['editor' => 'gokul']));
         $this->assertCount(1, VideoAnalysis::records(['performance' => '10k_50k']));
         $this->assertCount(2, VideoAnalysis::records(['edit_time' => 'none']));
-        $this->assertCount(1, VideoAnalysis::records(['source' => ['post']]));
-        $this->assertSame('reel', VideoAnalysis::records(['source' => ['post']])->first()['format']);
+        $this->assertCount(1, VideoAnalysis::records(['format' => 'rating-ranking']));
+        $this->assertSame('untagged', VideoAnalysis::records(['q' => 'old long'])->first()['format']);
     }
 
     public function test_the_page_needs_the_permission_and_shows_records(): void
@@ -140,11 +150,10 @@ class VideoAnalysisTest extends TestCase
             ->assertDontSee('Invoiced per video');
     }
 
-    public function test_no_picture_posts_no_youtube_and_no_money(): void
+    public function test_only_posted_reels_and_no_money(): void
     {
         $titles = VideoAnalysis::records()->pluck('title');
-        $this->assertNotContains('Janet picture post', $titles);
-        $this->assertNotContains('Janet YouTube upload', $titles);
+        $this->assertSame(['Janet - Pregnancy cravings', 'Janet - Rating 5 baby foods', 'Old long video'], $titles->sort()->values()->all());
 
         $this->actingAs($this->viewer(money: true))->get('/video-analysis?range=all')
             ->assertOk()
@@ -156,11 +165,11 @@ class VideoAnalysisTest extends TestCase
 
     public function test_csv_export_follows_the_filters(): void
     {
-        $csv = $this->actingAs($this->viewer())->get('/video-analysis/export?range=all&format=story')
+        $csv = $this->actingAs($this->viewer())->get('/video-analysis/export?range=all&format=rating-ranking')
             ->assertOk()->streamedContent();
 
         $this->assertStringContainsString('Edit minutes', $csv);
-        $this->assertStringContainsString('Janet story', $csv);
+        $this->assertStringContainsString('Janet - Rating 5 baby foods', $csv);
         $this->assertStringNotContainsString('Janet - Pregnancy cravings', $csv);
     }
 

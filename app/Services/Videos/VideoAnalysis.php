@@ -8,21 +8,22 @@ use App\Models\Todo;
 use App\Models\TodoUpdate;
 use App\Models\User;
 use App\Support\CompletedVideos;
+use App\Support\ContentStyle;
 use App\Support\TimesheetVenture;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Every Chakra Planner video (reels, wherever planned, and stories -- no picture
- * posts, no YouTube) as one record, so it can be cut five ways:
+ * Every posted reel in Chakra Planner (Reel planner, and Post rows typed Reel;
+ * no stories, pictures or separate YouTube rows) as one record, so it can be cut five ways:
  * format, duration, edit timing, performance and editor.
  *
  * Shared by the Video Analysis page (/video-analysis) and the
  * video_analysis MCP tool, so both answer with the same numbers.
  *
  * Where each figure comes from:
- * - Format: the planner (`source`, `post_type`) and the editing card's `kind`.
+ * - Format: the video's type (ContentStyle): its script's tag, else read from the title.
  * - Duration: the last cut uploaded to Video review (review_videos.duration).
  *   With no cut, the take filed on the shoot (shoot_videos.seconds), marked
  *   as "take" because raw footage is longer than the reel.
@@ -39,8 +40,18 @@ use Illuminate\Support\Facades\DB;
  */
 class VideoAnalysis
 {
-    /** Videos only: picture posts and the YouTube planner are left out (the user's call, 2026-12-12). */
-    public const FORMATS = ['reel' => 'Reel', 'story' => 'Story'];
+    /**
+     * Format = the video's type (Information, Comedy / Skit, Rating / Ranking...),
+     * from ContentStyle. Only posted reels count: one reel is one piece of
+     * content, whether or not it also went to YouTube, so YouTube rows, stories
+     * and picture posts are all left out (the user's call, 2026-12-12).
+     *
+     * @return array<string, string>
+     */
+    public static function formats(): array
+    {
+        return ContentStyle::labels();
+    }
 
     public const DURATIONS = ['under_15' => 'Under 15s', '15_30' => '15–30s', '30_60' => '30–60s', '60_90' => '60–90s', 'over_90' => 'Over 90s', 'unknown' => 'No length'];
 
@@ -48,9 +59,9 @@ class VideoAnalysis
 
     public const PERFORMANCE = ['under_1k' => 'Under 1K views', '1k_5k' => '1K–5K', '5k_10k' => '5K–10K', '10k_50k' => '10K–50K', '50k_100k' => '50K–100K', 'over_100k' => '100K+', 'no_data' => 'No Instagram data'];
 
-    public const GROUPS = ['format' => 'Format', 'duration' => 'Duration', 'edit_time' => 'Edit time', 'performance' => 'Performance', 'editor' => 'Editor', 'client' => 'Client', 'month' => 'Month', 'status' => 'Status'];
+    public const GROUPS = ['format' => 'Format', 'duration' => 'Duration', 'edit_time' => 'Edit time', 'performance' => 'Performance', 'editor' => 'Editor', 'client' => 'Client', 'month' => 'Month'];
 
-    public const SORTS = ['published_date', 'title', 'client', 'format', 'status', 'duration', 'edit_minutes', 'edit_days', 'shoot_to_post_days', 'views', 'likes', 'engagement', 'editor'];
+    public const SORTS = ['published_date', 'title', 'client', 'format', 'duration', 'edit_minutes', 'edit_days', 'shoot_to_post_days', 'views', 'likes', 'engagement', 'editor'];
 
     private const METRICS = ['views', 'reach', 'likes', 'comments', 'shares', 'saved', 'total_interactions', 'ig_reels_avg_watch_time'];
 
@@ -123,10 +134,9 @@ class VideoAnalysis
                 'editor' => 'editor',
                 'client' => 'client',
                 'month' => 'month',
-                'status' => 'status',
             };
             $labels = match ($key) {
-                'format' => self::FORMATS,
+                'format' => self::formats(),
                 'duration' => self::DURATIONS,
                 'edit_time' => self::EDIT_TIMES,
                 'performance' => self::PERFORMANCE,
@@ -164,7 +174,7 @@ class VideoAnalysis
     /** @return list<string> */
     public static function csvHeader(): array
     {
-        return ['ID', 'Title', 'Client', 'Planner', 'Format', 'Post type', 'Card kind', 'Status', 'Publish date', 'Shoot date',
+        return ['ID', 'Title', 'Client', 'Planner', 'Type', 'Type from', 'Status', 'Posted on', 'Shoot date',
             'Duration (s)', 'Duration from', 'Duration bucket', 'Edit minutes', 'Edit time bucket', 'Edit started', 'Edit finished',
             'Edit days', 'Shoot to post (days)', 'Editor', 'Helpers', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves',
             'Engagement', 'Avg watch (s)', 'Performance bucket', 'Instagram link', 'Planner link'];
@@ -173,7 +183,7 @@ class VideoAnalysis
     /** @return list<mixed> */
     public static function csvRow(array $r): array
     {
-        return [$r['id'], $r['title'], $r['client'], $r['source_label'], self::FORMATS[$r['format']] ?? $r['format'], $r['post_type'], $r['card_kind'],
+        return [$r['id'], $r['title'], $r['client'], $r['source_label'], self::formats()[$r['format']] ?? $r['format'], $r['format_from'],
             $r['status'], $r['published_date'], $r['shoot_date'], $r['duration_seconds'], $r['duration_from'],
             self::DURATIONS[$r['duration_bucket']], $r['edit_minutes'], self::EDIT_TIMES[$r['edit_bucket']], $r['edit_started'], $r['edit_finished'],
             $r['edit_days'], $r['shoot_to_post_days'], $r['editor'], implode(', ', $r['helpers']), $r['views'], $r['reach'], $r['likes'],
@@ -225,7 +235,7 @@ class VideoAnalysis
     private static function all(): Collection
     {
         // ~1s to build over every planner row, so kept for a few minutes.
-        return once(fn () => \Illuminate\Support\Facades\Cache::remember('video-analysis.v1', now()->addMinutes(5), fn () => self::build()));
+        return once(fn () => \Illuminate\Support\Facades\Cache::remember('video-analysis.v2', now()->addMinutes(5), fn () => self::build()));
     }
 
     private static function build(): Collection
@@ -241,15 +251,21 @@ class VideoAnalysis
         }
         $labels = collect(config('notion.databases', []))->map(fn ($d, $k) => $d['label'] ?? ucfirst($k));
 
-        $items = DB::table('content_items')->whereNull('notion_missing_since')->whereIn('content_items.source', ['reel', 'post', 'story'])
+        $items = DB::table('content_items')->whereNull('notion_missing_since')->whereIn('content_items.source', ['reel', 'post'])
             ->leftJoin('notion_shoots', 'notion_shoots.id', '=', 'content_items.notion_shoot_id')
             ->get(['content_items.id', 'content_items.source', 'content_items.title', 'content_items.venture', 'content_items.status',
                 'content_items.published_date', 'content_items.shoot_date', 'content_items.editor', 'content_items.post_type',
                 'content_items.social_media_item_id', 'notion_shoots.shoot_date as notion_shoot_date']);
 
-        // The portal's own links (VideoLinker): a matched post, the take filed on set.
+        // The portal's own links (VideoLinker): a matched post, the take filed on set, the script.
         $videos = DB::table('videos')->whereNotNull('content_item_id')
-            ->get(['content_item_id', 'social_media_item_id', 'shoot_video_id', 'shoot_id'])->keyBy('content_item_id');
+            ->get(['content_item_id', 'social_media_item_id', 'shoot_video_id', 'shoot_id', 'script_id'])->keyBy('content_item_id');
+
+        // Video type: the tag on the reel's script (Master Data content styles).
+        $styleSlugs = DB::table('taxonomy_terms')->where('type', 'content_style')->pluck('slug', 'id');
+        $scriptStyle = DB::table('scripts')->whereNotNull('content_style_id')->get(['id', 'content_item_id', 'content_style_id']);
+        $styleByScript = $scriptStyle->mapWithKeys(fn ($r) => [$r->id => $styleSlugs[$r->content_style_id] ?? null]);
+        $styleByItem = $scriptStyle->whereNotNull('content_item_id')->mapWithKeys(fn ($r) => [$r->content_item_id => $styleSlugs[$r->content_style_id] ?? null]);
 
         // Editing cards and their status history.
         $cards = Todo::query()->where('board', Todo::BOARD_EDITING)->whereNull('parent_id')
@@ -300,7 +316,7 @@ class VideoAnalysis
 
         $finished = CompletedVideos::all()->filter(fn ($v) => $v->item_id)->keyBy('item_id');
 
-        return $items->map(function ($i) use ($users, $userKey, $labels, $videos, $cards, $cutLength, $takeById, $takeByItem, $sheet, $metrics, $media, $finished) {
+        return $items->map(function ($i) use ($users, $userKey, $labels, $videos, $cards, $cutLength, $takeById, $takeByItem, $sheet, $metrics, $media, $finished, $styleByItem, $styleByScript) {
             $mine = $cards->get($i->id, collect());
             $link = $videos->get($i->id);
 
@@ -374,23 +390,31 @@ class VideoAnalysis
             $views = $m['views'] ?? null;
             $watch = $m['ig_reels_avg_watch_time'] ?? null;
 
-            // ── Format ──
-            $kind = $mine->first()?->kind;
-            // A Post-planner row is a video only when typed Reel; pictures are dropped below.
-            $format = match (true) {
-                $i->source === 'story' => 'story',
-                $i->source === 'reel', $i->post_type === 'Reel' => 'reel',
-                default => null,
-            };
-            if ($format === null) {
+            // Reels only: a Post-planner row counts only when typed Reel.
+            if ($i->source !== 'reel' && $i->post_type !== 'Reel') {
                 return null;
             }
+            $kind = $mine->first()?->kind;
+
+            // ── Format: the video's type ──
+            $style = $styleByItem[$i->id] ?? ($link?->script_id ? ($styleByScript[$link->script_id] ?? null) : null);
+            $formatFrom = $style ? 'script' : null;
+            if (! $style && ($style = ContentStyle::fromTitle($i->title))) {
+                $formatFrom = 'title';
+            }
+            $format = $style ?? 'untagged';
 
             // ── Dates ──
-            $postedCard = $mine->pluck('posted_at')->filter()->min();
+            // Posted means really out: a card marked posted (not "delivered" to the client),
+            // a matched Instagram post, or the planner saying Published. Video Ready,
+            // Scheduled, Delivered and not-yet-posted reels are not counted.
+            $postedCard = $mine->filter(fn ($c) => $c->posted_at && $c->kind !== Todo::KIND_DELIVERED)->pluck('posted_at')->min();
             $postedAt = $postedCard ? Carbon::parse($postedCard) : ($post?->posted_at ? Carbon::parse($post->posted_at) : null);
-            $isOut = $postedAt !== null || in_array($i->status, ['Published', 'Delivered'], true);
-            $postDay = $postedAt ?? ($isOut && $i->published_date ? Carbon::parse($i->published_date) : null);
+            $isOut = $postedAt !== null || $i->status === 'Published';
+            if (! $isOut) {
+                return null; // only posted videos
+            }
+            $postDay = $postedAt ?? ($i->published_date ? Carbon::parse($i->published_date) : null);
             $shootDay = $i->notion_shoot_date ?: $i->shoot_date;
             $shootDay = $shootDay ? Carbon::parse($shootDay)->startOfDay() : null;
 
@@ -402,12 +426,14 @@ class VideoAnalysis
                 'source' => $i->source,
                 'source_label' => $labels[$i->source] ?? ucfirst((string) $i->source),
                 'format' => $format,
+                'format_from' => $formatFrom,
                 'post_type' => $i->post_type,
                 'card_kind' => $kind,
                 'status' => $i->status,
                 'is_out' => $isOut,
-                'published_date' => $i->published_date ? substr((string) $i->published_date, 0, 10) : null,
-                'month' => $i->published_date ? substr((string) $i->published_date, 0, 7) : null,
+                // The day it was actually posted (card / Instagram), else the planned date.
+                'published_date' => $postDay?->toDateString(),
+                'month' => $postDay?->format('Y-m'),
                 'shoot_date' => $shootDay?->toDateString(),
                 'duration_seconds' => $seconds,
                 'duration_from' => $from,

@@ -21,7 +21,7 @@ class VideoAnalysisTool extends Tool
 
     public function title(): string
     {
-        return 'Video analysis: planner videos by format, length, edit time, performance, editor';
+        return 'Video analysis: posted reels by type, length, edit time, performance, editor';
     }
 
     public function group(): string
@@ -31,14 +31,15 @@ class VideoAnalysisTool extends Tool
 
     public function description(): string
     {
-        return 'Every Chakra Planner reel and story (Reel planner, Post-planner rows typed Reel, Story planner) as records, with totals and '
-            .'segments by format, duration (length of the last cut uploaded to Video review, or the shoot take), '
-            .'edit time (editing card Started time + timesheet editing entries), performance (latest Instagram '
-            .'views/likes/engagement from the last sync; connected accounts only) and editor (whoever spent the most '
-            .'time), plus client, month and status. Same numbers as the portal\'s Video Analysis page. Filter by '
-            .'publish date range, planner, format, client, editor, status and bucket; group_by picks the segments; '
-            .'records come sorted (sort_by, default newest) and capped by limit. A null is "no data", never zero. '
-            .'Videos only: no picture posts and no YouTube. No money. Read-only.';
+        return 'Every POSTED reel (Reel planner, plus Post-planner rows typed Reel) as records, with totals and segments. '
+            .'Only reels that really went out count: planner status Published, an editing card marked posted, or a matched '
+            .'Instagram post. Video Ready, Scheduled, Delivered and unposted reels are left out, and so are stories, picture '
+            .'posts and YouTube rows (a reel also put on YouTube is still one reel). Segments: format = the video type '
+            .'(Information, Comedy / Skit, Rating / Ranking, This or That... from the script\'s tag, else read from the title), '
+            .'duration (last cut uploaded to Video review, else the shoot take), edit time (editing card Started time + '
+            .'timesheet editing entries), performance (latest Instagram views/likes/engagement; connected accounts only), '
+            .'editor (whoever spent the most time), client and month. Filter by posting date range, type, client, editor and '
+            .'bucket. Same numbers as the portal\'s Video Analysis page. A null is "no data", never zero. No money. Read-only.';
     }
 
     public function permission(): ?string
@@ -56,19 +57,17 @@ class VideoAnalysisTool extends Tool
         $keys = fn (array $a) => array_keys($a);
 
         return $this->object([
-            'from' => ['type' => 'string', 'description' => 'Optional. Publish date from, YYYY-MM-DD. Default: 90 days ago. Pass "all" for no start.'],
-            'to' => ['type' => 'string', 'description' => 'Optional. Publish date to, YYYY-MM-DD. Default: today.'],
-            'planner' => ['type' => 'string', 'enum' => ['reel', 'post', 'story'], 'description' => 'Optional. One planner (post = reels planned in the Post planner).'],
-            'format' => ['type' => 'string', 'enum' => $keys(VideoAnalysis::FORMATS), 'description' => 'Optional.'],
+            'from' => ['type' => 'string', 'description' => 'Optional. Posted on or after, YYYY-MM-DD. Default: 90 days ago. Pass "all" for no start.'],
+            'to' => ['type' => 'string', 'description' => 'Optional. Posted on or before, YYYY-MM-DD. Default: today.'],
+            'format' => ['type' => 'string', 'description' => 'Optional. Video type slug: talking-head (Information), skit (Comedy / Skit), rating-ranking, this-or-that, green-flag-red-flag, reaction, before-after, tutorial, listicle, rapid-fire, montage, or untagged.'],
             'client' => ['type' => 'string', 'description' => 'Optional. Client id or portal name.'],
             'editor' => ['type' => 'string', 'description' => 'Optional. Editor user id or name (the owner by most time).'],
-            'status' => ['type' => 'string', 'description' => 'Optional. Planner status, e.g. Published.'],
             'duration' => ['type' => 'string', 'enum' => $keys(VideoAnalysis::DURATIONS), 'description' => 'Optional. Length bucket.'],
             'edit_time' => ['type' => 'string', 'enum' => $keys(VideoAnalysis::EDIT_TIMES), 'description' => 'Optional. Edit time bucket.'],
             'performance' => ['type' => 'string', 'enum' => $keys(VideoAnalysis::PERFORMANCE), 'description' => 'Optional. Views bucket.'],
             'search' => ['type' => 'string', 'description' => 'Optional. Words in the title.'],
             'group_by' => ['type' => 'string', 'enum' => array_merge($keys(VideoAnalysis::GROUPS), ['all', 'none']), 'description' => 'Optional. Which segments to return; default all.'],
-            'sort_by' => ['type' => 'string', 'enum' => VideoAnalysis::SORTS, 'description' => 'Optional. Records order; default published_date.'],
+            'sort_by' => ['type' => 'string', 'enum' => VideoAnalysis::SORTS, 'description' => 'Optional. Records order; default published_date (the posting day). format = video type.'],
             'ascending' => ['type' => 'boolean', 'description' => 'Optional. Default false (biggest / newest first).'],
             'limit' => ['type' => 'integer', 'description' => 'Optional. Records to return, 0-200; default 25. 0 = summary only.'],
         ]);
@@ -95,11 +94,9 @@ class VideoAnalysisTool extends Tool
         $filters = array_filter([
             'from' => $from,
             'to' => $to,
-            'source' => $arguments['planner'] ?? null,
             'format' => $arguments['format'] ?? null,
             'client' => $client?->name,
             'editor' => $arguments['editor'] ?? null,
-            'status' => $arguments['status'] ?? null,
             'duration' => $arguments['duration'] ?? null,
             'edit_time' => $arguments['edit_time'] ?? null,
             'performance' => $arguments['performance'] ?? null,
@@ -123,10 +120,9 @@ class VideoAnalysisTool extends Tool
                 'id' => $r['id'],
                 'title' => $r['title'],
                 'client' => $r['client'],
-                'planner' => $r['source'],
-                'format' => $r['format'],
-                'status' => $r['status'],
-                'published_date' => $r['published_date'],
+                'type' => VideoAnalysis::formats()[$r['format']] ?? $r['format'],
+                'type_from' => $r['format_from'],
+                'posted_on' => $r['published_date'],
                 'shoot_date' => $r['shoot_date'],
                 'duration_seconds' => $r['duration_seconds'],
                 'duration_from' => $r['duration_from'],

@@ -3,7 +3,7 @@
 
     /*
      * Every planner video, five ways: format, duration, edit time,
-     * performance, editor (plus client, month and status). The tiles are the
+     * performance, editor (plus client and month). The tiles are the
      * segments of the chosen grouping; clicking one filters the records to it.
      */
     $num = fn ($n) => $n === null ? '—' : ($n >= 1_000_000 ? round($n / 1_000_000, 1).'M' : ($n >= 1_000 ? round($n / 1_000, 1).'K' : number_format($n)));
@@ -12,7 +12,7 @@
     $q = request()->query();
     $url = fn (array $with = [], array $without = []) => route('video-analysis.index', array_merge(\Illuminate\Support\Arr::except($q, array_merge($without, ['page'])), $with));
     // The filter each grouping's tile sets.
-    $segmentFilter = ['format' => 'format', 'duration' => 'duration', 'edit_time' => 'edit_time', 'performance' => 'performance', 'editor' => 'editor', 'client' => 'client', 'status' => 'status'];
+    $segmentFilter = ['format' => 'format', 'duration' => 'duration', 'edit_time' => 'edit_time', 'performance' => 'performance', 'editor' => 'editor', 'client' => 'client'];
     $sortLink = function (string $col) use ($url, $sort, $desc) {
         $active = $sort === $col;
 
@@ -26,7 +26,7 @@
 <x-app-layout title="Video Analysis">
     <x-slot name="header">
         <x-page-header title="Video Analysis"
-                       subtitle="Every reel and story in Chakra Planner by format, length, edit time, performance and editor." />
+                       subtitle="Every posted reel by type, length, edit time, performance and editor. A reel also put on YouTube is still one reel." />
     </x-slot>
 
     <div class="space-y-5">
@@ -54,8 +54,8 @@
                     <input type="hidden" name="range" value="{{ $range }}">
                 @endif
                 <select name="format" class="{{ $field }}" aria-label="Format" onchange="this.form.submit()">
-                    <option value="">Every format</option>
-                    @foreach (VA::FORMATS as $k => $l)
+                    <option value="">Every type</option>
+                    @foreach (VA::formats() as $k => $l)
                         <option value="{{ $k }}" @selected(($filters['format'] ?? '') === $k)>{{ $l }}</option>
                     @endforeach
                 </select>
@@ -89,12 +89,6 @@
                         <option value="{{ $k }}" @selected(($filters['performance'] ?? '') === $k)>{{ $l }}</option>
                     @endforeach
                 </select>
-                <select name="status" class="{{ $field }}" aria-label="Status" onchange="this.form.submit()">
-                    <option value="">Any status</option>
-                    @foreach ($statuses as $s)
-                        <option value="{{ $s }}" @selected(($filters['status'] ?? '') === $s)>{{ $s }}</option>
-                    @endforeach
-                </select>
                 <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Search titles" class="{{ $field }} w-48 pr-3 placeholder:text-brand-100/40">
                 @if ($active)
                     <a href="{{ route('video-analysis.index', ['range' => $range, 'group' => $group]) }}" class="text-xs text-brand-300 hover:text-white">Clear filters</a>
@@ -108,7 +102,7 @@
 
         {{-- ——— Totals ——— --}}
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <x-stat-card label="Videos" :value="number_format($t['videos'])" accent="brand">{{ $t['published'] }} out</x-stat-card>
+            <x-stat-card label="Posted reels" :value="number_format($t['videos'])" accent="brand">in this period</x-stat-card>
             <x-stat-card label="Average length" :value="VA::length($t['avg_duration_seconds'])">from the last cut</x-stat-card>
             <x-stat-card label="Editing" :value="number_format($t['edit_hours']).' h'">avg {{ VA::minutes($t['avg_edit_minutes']) }} a video</x-stat-card>
             <x-stat-card label="Shoot to post" :value="$days($t['avg_shoot_to_post_days'])">average</x-stat-card>
@@ -168,7 +162,7 @@
                 <table class="w-full min-w-[1200px] text-[13px]">
                     <thead class="text-left text-[11px] font-semibold uppercase tracking-wider text-brand-100/50">
                         <tr class="border-y border-white/10">
-                            @foreach ([['title', 'Video', 'left'], ['client', 'Client', 'left'], ['format', 'Format', 'left'], ['status', 'Status', 'left'], ['published_date', 'Publish', 'left'], ['duration', 'Length', 'right'], ['edit_minutes', 'Edit time', 'right'], ['edit_days', 'Edit days', 'right'], ['shoot_to_post_days', 'Shoot→post', 'right'], ['editor', 'Editor', 'left'], ['views', 'Views', 'right'], ['likes', 'Likes', 'right'], ['engagement', 'Engage', 'right']] as [$col, $label, $align])
+                            @foreach ([['title', 'Video', 'left'], ['client', 'Client', 'left'], ['format', 'Type', 'left'], ['published_date', 'Posted', 'left'], ['duration', 'Length', 'right'], ['edit_minutes', 'Edit time', 'right'], ['edit_days', 'Edit days', 'right'], ['shoot_to_post_days', 'Shoot→post', 'right'], ['editor', 'Editor', 'left'], ['views', 'Views', 'right'], ['likes', 'Likes', 'right'], ['engagement', 'Engage', 'right']] as [$col, $label, $align])
                                 <th class="whitespace-nowrap px-3 py-2.5 {{ $align === 'right' ? 'text-right' : '' }}">
                                     <a href="{{ $sortLink($col) }}#records" class="hover:text-white {{ $sort === $col ? 'text-white' : '' }}">{{ $label }}{{ $arrow($col) }}</a>
                                 </th>
@@ -185,9 +179,8 @@
                                     @endif
                                 </td>
                                 <td class="max-w-[160px] truncate px-3 py-2 text-brand-100/75">{{ $r['client'] ?? '—' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 text-brand-100/75">{{ VA::FORMATS[$r['format']] ?? $r['format'] }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 text-brand-100/75">{{ $r['status'] ?? '—' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 tabular-nums text-brand-100/75">{{ $r['published_date'] ? \Illuminate\Support\Carbon::parse($r['published_date'])->format('j M Y') : '—' }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-brand-100/75" title="{{ $r['format_from'] === 'script' ? 'From the script\'s type' : ($r['format_from'] === 'title' ? 'Read from the title (no tagged script)' : 'No script type, and the title names none') }}">{{ VA::formats()[$r['format']] ?? $r['format'] }}@if ($r['format_from'] === 'title')<span class="text-brand-100/40">*</span>@endif</td>
+                                                <td class="whitespace-nowrap px-3 py-2 tabular-nums text-brand-100/75">{{ $r['published_date'] ? \Illuminate\Support\Carbon::parse($r['published_date'])->format('j M Y') : '—' }}</td>
                                 <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums text-brand-100/75" title="{{ $r['duration_from'] === 'take' ? 'Length of the take filed on the shoot, not the cut' : 'Length of the last cut uploaded to Video review' }}">
                                     {{ VA::length($r['duration_seconds']) }}@if ($r['duration_from'] === 'take')<span class="text-brand-100/40">*</span>@endif
                                 </td>
@@ -206,7 +199,7 @@
                                 <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums text-brand-100/75">{{ $num($r['engagement']) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="13" class="px-4 py-10 text-center text-brand-100/50">No videos match these filters.</td></tr>
+                            <tr><td colspan="12" class="px-4 py-10 text-center text-brand-100/50">No videos match these filters.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -215,6 +208,7 @@
                 <div class="p-4">{{ $records->fragment('records')->links() }}</div>
             @endif
             <p class="px-4 pb-4 text-[11px] text-brand-100/40 sm:px-5">
+                Type is the tag on the reel's script (set in Master Data → content style); * on a type means it was read from the title because no tagged script is linked.
                 Length is the last cut uploaded to Video review; * marks the take filed on the shoot instead. Edit time is the editing card's Started time plus timesheet editing entries named after the video.
                 The editor is whoever spent the most time on it. Views come from the last Instagram sync, only for connected accounts.
             </p>

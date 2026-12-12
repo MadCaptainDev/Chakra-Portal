@@ -45,7 +45,6 @@ class VideoAnalysisController extends Controller
             // Filter options from every video, so a filter never hides its own choices.
             'clients' => $all->pluck('client')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'editors' => $all->filter(fn ($r) => $r['editor'])->groupBy('editor')->map(fn ($g) => $g->first()['editor_id'])->sortKeys(),
-            'statuses' => $all->pluck('status')->filter()->unique()->sort()->values(),
         ]);
     }
 
@@ -87,7 +86,6 @@ class VideoAnalysisController extends Controller
             'format' => ['nullable', 'string', 'max:20'],
             'client' => ['nullable', 'string', 'max:255'],
             'editor' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', 'string', 'max:100'],
             'duration' => ['nullable', 'string', 'max:20'],
             'edit_time' => ['nullable', 'string', 'max:20'],
             'performance' => ['nullable', 'string', 'max:20'],
@@ -109,7 +107,6 @@ class VideoAnalysisController extends Controller
             'format' => $data['format'] ?? null,
             'client' => $data['client'] ?? null,
             'editor' => $data['editor'] ?? null,
-            'status' => $data['status'] ?? null,
             'duration' => $data['duration'] ?? null,
             'edit_time' => $data['edit_time'] ?? null,
             'performance' => $data['performance'] ?? null,
