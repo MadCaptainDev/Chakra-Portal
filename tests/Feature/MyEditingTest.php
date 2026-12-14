@@ -268,6 +268,32 @@ class MyEditingTest extends TestCase
         $this->actingAs($this->sanjai)->getJson(route('my.editing.board'))->assertOk()->assertJsonCount(2, 'cards.0.notes');
     }
 
+    public function test_a_shoot_note_reaches_the_card_when_the_crew_typed_the_name_differently(): void
+    {
+        // On the shoot the crew typed "TPC -  Patella luxation" (two spaces, lower case) and the
+        // planner card is "TPC - Patella Luxation": the note must still reach the editor.
+        $item = $this->plannerItem(['title' => 'TPC - Patella Luxation', 'venture' => 'Thillai Pets Clinic']);
+        $shoot = \App\Models\Shoot::create(['title' => 'TPC - Doctor Content Shoot', 'starts_at' => now()->subDay(), 'status' => \App\Models\Shoot::STATUS_CONFIRMED]);
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $this->sanjai->id, 'name' => 'TPC -  Patella luxation', 'notes' => 'Patella luxation change in the script', 'position' => 1]);
+        // A name without the client tag matches too.
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $this->sanjai->id, 'name' => 'patella luxation', 'notes' => 'Montages are in the Common Folder', 'position' => 2]);
+        // A different video on the same shoot stays off this card.
+        \App\Models\ShootVideo::create(['shoot_id' => $shoot->id, 'recorded_by_id' => $this->sanjai->id, 'name' => 'TPC - Patella Luxation Part 2', 'notes' => 'Not for this one', 'position' => 3]);
+
+        $this->actingAs($this->sanjai)->postJson(route('my.editing.store'), ['content_item_id' => $item->id])->assertOk()
+            ->assertJsonPath('card.notes.0.text', 'Patella luxation change in the script')
+            ->assertJsonPath('card.notes.1.text', 'Montages are in the Common Folder')
+            ->assertJsonCount(2, 'card.notes');
+    }
+
+    public function test_video_name_key_ignores_case_spacing_punctuation_and_client_tag(): void
+    {
+        $this->assertSame('patella luxation', \App\Support\VideoNotes::nameKey('TPC -  Patella luxation'));
+        $this->assertSame('patella luxation', \App\Support\VideoNotes::nameKey('TPC - Patella Luxation'));
+        $this->assertSame('shih tzu corneal ulcer', \App\Support\VideoNotes::nameKey('Shih Tzu corneal ulcer'));
+        $this->assertSame('dog poop colour reaction', \App\Support\VideoNotes::nameKey('TPC – Dog Poop Colour (Reaction)'));
+    }
+
     private function cardWithShootNote(string $note = 'Montages are in the Common Folder'): Todo
     {
         $item = $this->plannerItem();
